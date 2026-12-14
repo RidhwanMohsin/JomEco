@@ -4,7 +4,8 @@ foreach ($name in @(
     'JOMCHARGE_DB_HOST',
     'JOMCHARGE_DB_NAME',
     'JOMCHARGE_DB_USER',
-    'JOMCHARGE_DB_PASSWORD'
+    'JOMCHARGE_DB_PASSWORD',
+    'JOMCHARGE_ALLOWED_ORIGIN'
 )) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name, 'Process'))) {
         $value = [Environment]::GetEnvironmentVariable($name, 'User')

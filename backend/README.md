@@ -6,7 +6,13 @@ state is Johor (including Johor's alternate name), and uses Johor coordinate
 bounds for records whose state field is missing. Repeated runs update matching
 records by Open Charge Map ID and leave manually entered rows intact.
 
-The table needs a nullable, unique `ocm_id` column:
+For a fresh setup, run `schema.sql` once as an administrative user (for
+example in phpMyAdmin). It creates `jomcharge_db` and the full `stations`
+table, including `ocm_id` and `status_override`. Then run
+`configure_database_users.ps1`.
+
+Older installs created the table by hand and need a nullable, unique `ocm_id`
+column:
 
 ```sql
 ALTER TABLE stations
@@ -55,6 +61,12 @@ sync and setup scripts private. Keep its terminal open while using the Android
 emulator. The app reaches the host through
 `http://10.0.2.2:8080/get_stations.php`.
 
+The API sends no CORS header by default; the Android and iOS apps do not
+need one. To call it from a browser (for example a Flutter web build), set
+`JOMCHARGE_ALLOWED_ORIGIN` to that exact origin, such as
+`http://localhost:5000`, as a Windows user environment variable or in the
+host's server environment.
+
 Set `OPENCHARGEMAP_API_KEY` as a Windows user environment variable. Do not put
 the key in Flutter or commit it to source control. The API and sync scripts
 read their separate database credentials from Windows user environment
@@ -84,6 +96,9 @@ upstream station columns for `SELECT`, `INSERT`, and `UPDATE`. Configure
 server-side environment settings. Keep the Open Charge Map key on the server;
 never include it in the mobile app.
 
+Debug builds fall back to the emulator URL above. Profile and release
+builds have no fallback: the app refuses to load stations without an HTTPS
+`API_ENDPOINT`, and Android release builds fail at build time without one.
 Build the mobile app with the final HTTPS API URL:
 
 ```powershell

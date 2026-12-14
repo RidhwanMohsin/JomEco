@@ -1,4 +1,4 @@
-# flutter_application_2
+# JomCharge
 
 A new Flutter project.
 

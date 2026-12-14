@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
+// Native mobile apps do not need CORS. Only browser clients (for example a
+// Flutter web build) do, so send the header only for an explicit origin.
 $allowedOrigin = getenv('JOMCHARGE_ALLOWED_ORIGIN');
-if ($allowedOrigin === false || trim($allowedOrigin) === '') {
-    header('Access-Control-Allow-Origin: *');
-} else {
+if ($allowedOrigin !== false && trim($allowedOrigin) !== '') {
     header('Access-Control-Allow-Origin: ' . trim($allowedOrigin));
     header('Vary: Origin');
 }
@@ -46,4 +46,3 @@ try {
     error_log('Station API failed: ' . $error->getMessage());
     echo json_encode(['error' => 'Could not load stations.']);
 }
-?>
