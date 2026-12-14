@@ -1,18 +1,53 @@
-# Station data sync
+# JomCharge backend
 
-`sync_stations.php` imports Open Charge Map stations listed in Johor into the
-local `jomcharge_db.stations` table. It queries Malaysia, keeps stations whose
-state is Johor (including Johor's alternate name), and uses Johor coordinate
-bounds for records whose state field is missing. Repeated runs update matching
-records by Open Charge Map ID and leave manually entered rows intact.
+The API response is documented in [API.md](API.md).
 
-For a fresh setup, run `schema.sql` once as an administrative user (for
-example in phpMyAdmin). It creates `jomcharge_db` and the full `stations`
-table, including `ocm_id` and `status_override`. Then run
-`configure_database_users.ps1`.
+## Layout
 
-Older installs created the table by hand and need a nullable, unique `ocm_id`
-column:
+| Path | Purpose |
+|---|---|
+| `public/get_stations.php` | The only web-reachable file. Serve `public/` as the document root. |
+| `src/` | Shared code: database connection, Open Charge Map mapping, JSON shaping. |
+| `sync_stations.php` | Command-line Open Charge Map import. Not web-reachable. |
+| `schema.sql` | Full schema for a fresh database. |
+| `migrations/` | Changes for existing databases, applied in order. |
+| `grants.sql` | Least-privilege grants for the API and sync accounts. |
+| `tests/run_tests.php` | Unit tests for the mapping and JSON shaping. |
+
+## Station data sync
+
+`sync_stations.php` imports Open Charge Map stations in Johor into
+`jomcharge_db`. It queries Malaysia, keeps stations whose state is Johor
+(including spellings like `JOHOR DARUL TA'ZIM`), and uses Johor's bounding
+box for records with no state. For each station it stores the address,
+operator, usage type, price text, number of points and status date, and
+replaces its rows in `station_connectors` (type, AC/DC, kW, quantity).
+
+Repeated runs update stations by Open Charge Map ID and leave manually entered
+rows (no `ocm_id`) alone. A synced station that Open Charge Map no longer lists
+is marked `is_active = 0`, which hides it from the API without deleting it. As
+a safeguard, a run that sees fewer than half of the active synced stations
+skips that step and logs a warning.
+
+## Database setup
+
+Fresh setup, as an administrative user (for example root in phpMyAdmin):
+
+1. Run `schema.sql`.
+2. Run `.\backend\configure_database_users.ps1`. It creates the accounts,
+   applies `grants.sql` and stores new passwords in your Windows user
+   environment.
+
+Existing database: run the files in `migrations/` that you have not applied
+yet, in order, then apply `grants.sql` as root. Applying `grants.sql` alone
+does not change passwords; re-running `configure_database_users.ps1` does.
+
+- `000_add_status_override.sql`: adds `status_override`.
+- `001_station_details.sql`: adds address, operator, price, connectors and
+  `is_active`. Uses `ADD COLUMN IF NOT EXISTS`, which MariaDB supports and
+  MySQL 8 does not; on MySQL 8, remove `IF NOT EXISTS` and run it once.
+
+Very old installs created `stations` by hand and also need:
 
 ```sql
 ALTER TABLE stations
@@ -21,27 +56,26 @@ ALTER TABLE stations
   MODIFY name VARCHAR(255) NOT NULL;
 ```
 
-To preserve statuses you set manually while still syncing Open Charge Map
-statuses, run `add_status_override.sql` once in phpMyAdmin. Keep the upstream
-status in `status`; set `status_override` to a local value such as `Maintenance`.
-Clear the override by setting it to `NULL`. For example:
+## Status overrides
+
+Keep the upstream status in `status` and set `status_override` to a local value
+such as `Maintenance`. The API returns the override when it is non-empty. The
+sync account cannot change it. Clear it with `NULL`:
 
 ```sql
-UPDATE stations
-SET status_override = 'Maintenance'
-WHERE id = 1;
-
-UPDATE stations
-SET status_override = NULL
-WHERE id = 1;
+UPDATE stations SET status_override = 'Maintenance' WHERE id = 1;
+UPDATE stations SET status_override = NULL WHERE id = 1;
 ```
 
-The API should return `status_override` when it is non-empty, otherwise `status`.
-The public endpoint at `public/get_stations.php` implements this while keeping
-the existing response shape. Keep sync and setup scripts outside the public web
-root.
+## Tests
 
-For local development, start the PHP API from the project root:
+```powershell
+C:\xampp\php\php.exe .\backend\tests\run_tests.php
+```
+
+## Local development
+
+Start the PHP API from the project root:
 
 ```powershell
 .\backend\configure_database_users.ps1
@@ -83,8 +117,9 @@ Scheduler. Flutter reads the resulting rows through `public/get_stations.php`.
 
 ## Native mobile deployment
 
-Host `public/get_stations.php` on a PHP 8.2+ server with MySQL/MariaDB and the
-`mysqli`, `curl`, and `mbstring` extensions. Use HTTPS and do not expose MySQL
+Upload the `backend` folder to a PHP 8.2+ server with MySQL/MariaDB and the
+`mysqli` (mysqlnd), `curl`, and `mbstring` extensions. Point the document
+root at `backend/public` so `src/`, the scripts and the SQL files stay private. Use HTTPS and do not expose MySQL
 to the public internet. The local XAMPP server is not a public mobile backend.
 
 Create separate database users through the hosting provider: the API user needs

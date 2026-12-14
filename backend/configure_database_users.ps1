@@ -18,18 +18,18 @@ function New-DatabasePassword {
 
 $apiPassword = New-DatabasePassword
 $syncPassword = New-DatabasePassword
+$grantsPath = Join-Path $PSScriptRoot 'grants.sql'
+if (-not (Test-Path -LiteralPath $grantsPath)) {
+    throw "Grant file was not found at $grantsPath."
+}
+$grants = Get-Content -LiteralPath $grantsPath -Raw
+
 $sql = @"
 CREATE USER IF NOT EXISTS 'jomcharge_api'@'127.0.0.1' IDENTIFIED BY '$apiPassword';
 ALTER USER 'jomcharge_api'@'127.0.0.1' IDENTIFIED BY '$apiPassword';
-GRANT SELECT (id, name, latitude, longitude, status, status_override)
-    ON jomcharge_db.stations TO 'jomcharge_api'@'127.0.0.1';
-
 CREATE USER IF NOT EXISTS 'jomcharge_sync'@'127.0.0.1' IDENTIFIED BY '$syncPassword';
 ALTER USER 'jomcharge_sync'@'127.0.0.1' IDENTIFIED BY '$syncPassword';
-GRANT SELECT (ocm_id, name, latitude, longitude, status),
-      INSERT (ocm_id, name, latitude, longitude, status),
-      UPDATE (ocm_id, name, latitude, longitude, status)
-    ON jomcharge_db.stations TO 'jomcharge_sync'@'127.0.0.1';
+$grants
 "@
 
 $sql | & $mysql --protocol=TCP --host=127.0.0.1 --user=root --batch
