@@ -1,0 +1,2 @@
+ALTER TABLE stations
+  ADD COLUMN status_override VARCHAR(50) NULL DEFAULT NULL AFTER status;
