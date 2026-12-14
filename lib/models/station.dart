@@ -1,6 +1,7 @@
 /// A charging station as returned by `get_stations.php`.
 class Station {
   const Station({
+    this.id,
     required this.name,
     required this.status,
     required this.latitude,
@@ -10,6 +11,8 @@ class Station {
   static const String defaultName = 'Stesen EV';
   static const String unknownStatus = 'Unknown';
 
+  /// Server id, when the API sends one.
+  final int? id;
   final String name;
   final String status;
   final double latitude;
@@ -27,7 +30,9 @@ class Station {
     final longitude = _parseCoordinate(item['longitude'], 180);
     if (latitude == null || longitude == null) return null;
 
+    final id = item['id'];
     return Station(
+      id: id is int ? id : int.tryParse(id?.toString() ?? ''),
       name: _textOr(item['name'], defaultName),
       status: _textOr(item['status'], unknownStatus),
       latitude: latitude,

@@ -49,7 +49,9 @@ Uri resolveApiEndpoint({
   }
 
   final uri = Uri.tryParse(value);
-  final allowedSchemes = isDebugBuild ? const {'http', 'https'} : const {'https'};
+  final allowedSchemes = isDebugBuild
+      ? const {'http', 'https'}
+      : const {'https'};
   if (uri == null || uri.host.isEmpty || !allowedSchemes.contains(uri.scheme)) {
     throw ApiConfigException(
       isDebugBuild
@@ -79,16 +81,16 @@ class StationApi {
         .timeout(timeout);
 
     if (response.statusCode != 200) {
-      throw StationApiException(
-        'HTTP ${response.statusCode} from $endpoint',
-      );
+      throw StationApiException('HTTP ${response.statusCode} from $endpoint');
     }
 
     final Object? data;
     try {
       data = json.decode(response.body);
     } on FormatException catch (error) {
-      throw StationApiException('Invalid JSON from $endpoint: ${error.message}');
+      throw StationApiException(
+        'Invalid JSON from $endpoint: ${error.message}',
+      );
     }
 
     try {

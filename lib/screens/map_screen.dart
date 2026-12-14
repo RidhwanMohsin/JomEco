@@ -4,39 +4,36 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../models/station.dart';
+import '../services/app_services.dart';
 import '../services/station_api.dart';
+import '../theme/app_theme.dart';
+import '../theme/status_colors.dart';
+import '../widgets/station_sheet.dart';
 
 const String loadErrorMessage =
     "Couldn't load charging stations. Check your connection and try again.";
 const String refreshErrorMessage =
     "Couldn't refresh stations. Showing the last loaded data.";
+const String airQualityPlaceholderMessage =
+    'The air quality map layer is a placeholder. No readings are shown on '
+    'the map yet.';
 
-/// Marker colour for a station status (case-insensitive).
-Color colorForStatus(String status) {
-  final normalizedStatus = status.trim().toLowerCase();
-  if (normalizedStatus.contains('maintenance') ||
-      normalizedStatus.contains('planned')) {
-    return Colors.orange;
-  }
-  if (normalizedStatus.contains('not operational') ||
-      normalizedStatus.contains('unavailable') ||
-      normalizedStatus.contains('offline')) {
-    return Colors.red;
-  }
-  if (normalizedStatus.contains('operational') ||
-      normalizedStatus.contains('available')) {
-    return Colors.green;
-  }
-  return Colors.blueGrey;
+enum MapLayer { evChargers, airQuality }
+
+/// Stations whose name contains [query], ignoring case and outer spaces.
+List<Station> filterStations(List<Station> stations, String query) {
+  final needle = query.trim().toLowerCase();
+  if (needle.isEmpty) return stations;
+  return stations
+      .where((station) => station.name.toLowerCase().contains(needle))
+      .toList(growable: false);
 }
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, this.stationApi});
-
-  /// Injected in tests; a default [StationApi] is created otherwise.
-  final StationApi? stationApi;
+  const MapScreen({super.key});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -46,14 +43,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   static const Duration _refreshInterval = Duration(seconds: 30);
 
   final MapController _mapController = MapController();
+  final TextEditingController _searchController = TextEditingController();
   late final StationApi _api;
-  late final bool _ownsApi;
   List<Station> _stations = [];
   bool _isLoading = true;
   bool _isFetching = false;
   String? _errorMessage;
   Timer? _refreshTimer;
   double _currentZoom = 7.5;
+  String _query = '';
+  MapLayer _layer = MapLayer.evChargers;
 
   // Center the initial map view on Johor.
   final double centerLat = 2.0;
@@ -62,8 +61,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _ownsApi = widget.stationApi == null;
-    _api = widget.stationApi ?? StationApi();
+    _api = context.read<AppServices>().stationApi;
     WidgetsBinding.instance.addObserver(this);
     _fetchStations();
     _startAutoRefresh();
@@ -98,17 +96,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _refreshTimer = null;
   }
 
-  List<Marker> _buildMarkers() {
-    if (_stations.isEmpty) return const [];
+  List<Marker> _buildMarkers(List<Station> stations) {
+    if (stations.isEmpty) return const [];
 
     if (_currentZoom >= 11) {
-      return _stations.map(_buildStationMarker).toList(growable: false);
+      return stations.map(_buildStationMarker).toList(growable: false);
     }
 
     final cellSize = 360 / (256 * (1 << _currentZoom.floor())) * 90;
     final clusters = <String, List<Station>>{};
 
-    for (final station in _stations) {
+    for (final station in stations) {
       final longitudeIndex = (station.longitude / cellSize).floor();
       final latitudeIndex = (station.latitude / cellSize).floor();
       final key = '$longitudeIndex:$latitudeIndex';
@@ -116,45 +114,48 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
 
     return clusters.values
-        .map((stations) {
-          if (stations.length == 1) {
-            return _buildStationMarker(stations.single);
+        .map((group) {
+          if (group.length == 1) {
+            return _buildStationMarker(group.single);
           }
 
           final latitude =
-              stations.fold<double>(
-                0,
-                (sum, station) => sum + station.latitude,
-              ) /
-              stations.length;
+              group.fold<double>(0, (sum, station) => sum + station.latitude) /
+              group.length;
           final longitude =
-              stations.fold<double>(
-                0,
-                (sum, station) => sum + station.longitude,
-              ) /
-              stations.length;
+              group.fold<double>(0, (sum, station) => sum + station.longitude) /
+              group.length;
           final point = LatLng(latitude, longitude);
 
           return Marker(
             point: point,
-            width: 55,
-            height: 55,
-            child: GestureDetector(
-              onTap: () =>
-                  _mapController.move(point, (_currentZoom + 2).clamp(11, 18)),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.green,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
+            width: 56,
+            height: 56,
+            child: Semantics(
+              button: true,
+              label: '${group.length} stations. Zoom in',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => _mapController.move(
+                  point,
+                  (_currentZoom + 2).clamp(11, 18),
                 ),
-                alignment: Alignment.center,
-                child: Text(
-                  '${stations.length}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.volt,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.ink, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.volt.withValues(alpha: 0.45),
+                        blurRadius: 14,
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '${group.length}',
+                    style: AppText.heading.copyWith(color: AppColors.onVolt),
                   ),
                 ),
               ),
@@ -169,45 +170,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     return Marker(
       point: LatLng(station.latitude, station.longitude),
-      width: 45,
-      height: 45,
-      child: GestureDetector(
-        onTap: () {
-          showModalBottomSheet(
-            context: context,
-            builder: (context) => Container(
-              padding: const EdgeInsets.all(20),
-              height: 180,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    station.name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(Icons.flash_on, color: statusColor),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Status: ${station.status}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ).copyWith(color: statusColor),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+      width: 48,
+      height: 48,
+      child: Semantics(
+        key: ValueKey('station-marker-${station.id ?? station.name}'),
+        button: true,
+        label: '${station.name}, ${station.status}',
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: () => showStationSheet(context, station),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: statusColor, width: 2.5),
             ),
-          );
-        },
-        child: Icon(Icons.ev_station, color: statusColor, size: 40),
+            alignment: Alignment.center,
+            child: Icon(Icons.ev_station_rounded, color: statusColor, size: 24),
+          ),
+        ),
       ),
     );
   }
@@ -248,89 +229,345 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopAutoRefresh();
-    if (_ownsApi) _api.close();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  Widget? _bottomCard(List<Station> visible) {
+    if (_layer == MapLayer.airQuality) {
+      return const _OverlayCard(
+        icon: Icons.air_rounded,
+        iconColor: AppColors.sky,
+        title: 'Air quality layer: coming soon',
+        message: airQualityPlaceholderMessage,
+      );
+    }
+    if (_isLoading) return null;
+    if (_errorMessage != null) {
+      return _OverlayCard(
+        icon: Icons.cloud_off_rounded,
+        iconColor: AppColors.danger,
+        title: _errorMessage!,
+        actionLabel: 'Retry',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _fetchStations,
+      );
+    }
+    if (_stations.isEmpty) {
+      return _OverlayCard(
+        icon: Icons.ev_station_rounded,
+        iconColor: AppColors.textMuted,
+        title: 'No charging stations to show yet.',
+        actionLabel: 'Refresh',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _fetchStations,
+      );
+    }
+    if (visible.isEmpty) {
+      return _OverlayCard(
+        icon: Icons.search_off_rounded,
+        iconColor: AppColors.textMuted,
+        title: 'No stations named "${_query.trim()}".',
+        message: 'Check the spelling or clear the search to see all stations.',
+        actionLabel: 'Clear search',
+        actionIcon: Icons.close_rounded,
+        onAction: _clearSearch,
+      );
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('⚡ EV Charging Map (Auto)'),
-        backgroundColor: Colors.green,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _fetchStations,
+    final visible = filterStations(_stations, _query);
+    final bottomCard = _bottomCard(visible);
+
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: _mapController,
+          options: MapOptions(
+            initialCenter: LatLng(centerLat, centerLng),
+            initialZoom: 7.5,
+            backgroundColor: AppColors.ink,
+            onPositionChanged: (position, hasGesture) {
+              final zoom = position.zoom;
+              if ((zoom - _currentZoom).abs() > 0.01) {
+                setState(() => _currentZoom = zoom);
+              }
+            },
           ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: LatLng(centerLat, centerLng),
-              initialZoom: 7.5,
-              onPositionChanged: (position, hasGesture) {
-                final zoom = position.zoom;
-                if ((zoom - _currentZoom).abs() > 0.01) {
-                  setState(() => _currentZoom = zoom);
-                }
-              },
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'my.jomcharge.app',
+              maxNativeZoom: 18,
+              tileBuilder: darkModeTileBuilder,
             ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'my.jomcharge.app',
-                maxNativeZoom: 18,
-              ),
-              MarkerLayer(markers: _buildMarkers()),
-            ],
-          ),
-          if (_isLoading)
-            Container(
-              color: Colors.black26,
-              child: const Center(child: CircularProgressIndicator()),
-            ),
-          if (_errorMessage != null && !_isLoading)
-            Positioned(
-              bottom: 20,
-              left: 20,
-              right: 20,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+            if (_layer == MapLayer.evChargers)
+              MarkerLayer(markers: _buildMarkers(visible)),
+          ],
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.l),
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: Colors.white),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _fetchStations,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white),
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) => setState(() => _query = value),
+                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                        textInputAction: TextInputAction.search,
+                        style: AppText.body,
+                        decoration: InputDecoration(
+                          hintText: 'Search stations by name',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear search',
+                                  onPressed: _clearSearch,
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                        ),
                       ),
+                    ),
+                    const SizedBox(width: AppSpace.s),
+                    _RefreshButton(
+                      isLoading: _isLoading,
+                      onPressed: _fetchStations,
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpace.s),
+                _LayerToggle(
+                  value: _layer,
+                  onChanged: (layer) => setState(() => _layer = layer),
+                ),
+                // The status card shares this column with the controls, so
+                // on small screens or large text it scrolls instead of
+                // covering them. Empty space here lets map gestures through.
+                Expanded(
+                  child: Align(
+                    alignment: _isLoading && _stations.isEmpty
+                        ? Alignment.center
+                        : Alignment.bottomCenter,
+                    child: _isLoading && _stations.isEmpty
+                        ? const SingleChildScrollView(
+                            padding: EdgeInsets.only(top: AppSpace.m),
+                            child: _OverlayCard(
+                              icon: Icons.ev_station_rounded,
+                              iconColor: AppColors.volt,
+                              title: 'Loading charging stations…',
+                              showProgress: true,
+                            ),
+                          )
+                        : bottomCard == null
+                        ? null
+                        : SingleChildScrollView(
+                            padding: const EdgeInsets.only(top: AppSpace.m),
+                            child: bottomCard,
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RefreshButton extends StatelessWidget {
+  const _RefreshButton({required this.isLoading, required this.onPressed});
+
+  final bool isLoading;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: kLargeTapTarget,
+      child: Material(
+        color: AppColors.surfaceRaised,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          side: const BorderSide(color: AppColors.outline),
+        ),
+        child: IconButton(
+          tooltip: 'Refresh stations',
+          onPressed: isLoading ? null : onPressed,
+          icon: isLoading
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                )
+              : const Icon(Icons.refresh_rounded),
+        ),
+      ),
+    );
+  }
+}
+
+class _LayerToggle extends StatelessWidget {
+  const _LayerToggle({required this.value, required this.onChanged});
+
+  final MapLayer value;
+  final ValueChanged<MapLayer> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(MapLayer layer, IconData icon, String label) {
+      final selected = value == layer;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          excludeSemantics: true,
+          child: Material(
+            color: selected ? AppColors.volt : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.chip + 2),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.chip + 2),
+              onTap: () => onChanged(layer),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s,
+                    vertical: AppSpace.s,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 18,
+                        color: selected
+                            ? AppColors.onVolt
+                            : AppColors.textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: AppText.label.copyWith(
+                            color: selected ? AppColors.onVolt : AppColors.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.xs),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Row(
+        children: [
+          segment(MapLayer.evChargers, Icons.ev_station_rounded, 'EV Chargers'),
+          const SizedBox(width: AppSpace.xs),
+          segment(MapLayer.airQuality, Icons.air_rounded, 'Air Quality'),
         ],
+      ),
+    );
+  }
+}
+
+class _OverlayCard extends StatelessWidget {
+  const _OverlayCard({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.message,
+    this.actionLabel,
+    this.actionIcon,
+    this.onAction,
+    this.showProgress = false,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String? message;
+  final String? actionLabel;
+  final IconData? actionIcon;
+  final VoidCallback? onAction;
+  final bool showProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      elevation: 8,
+      shadowColor: Colors.black,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.outline),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.l),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: iconColor),
+                const SizedBox(width: AppSpace.m),
+                Expanded(child: Text(title, style: AppText.bodyStrong)),
+              ],
+            ),
+            if (message != null) ...[
+              const SizedBox(height: AppSpace.xs),
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Text(message!, style: AppText.label),
+              ),
+            ],
+            if (showProgress) ...[
+              const SizedBox(height: AppSpace.m),
+              const LinearProgressIndicator(),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpace.m),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: onAction,
+                  icon: Icon(actionIcon ?? Icons.refresh_rounded),
+                  label: Text(actionLabel!),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

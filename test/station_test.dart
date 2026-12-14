@@ -13,10 +13,25 @@ void main() {
       });
 
       expect(station, isNotNull);
-      expect(station!.name, "Lotus's Parit Raja");
+      expect(station!.id, 1);
+      expect(station.name, "Lotus's Parit Raja");
       expect(station.status, 'Operational');
       expect(station.latitude, closeTo(1.84967, 1e-5));
       expect(station.longitude, closeTo(103.07632, 1e-5));
+    });
+
+    test('reads a numeric id and tolerates a missing or bad one', () {
+      Station? parse(Object? id) => Station.tryParse({
+        'id': id,
+        'name': 'A',
+        'latitude': 1.5,
+        'longitude': 103,
+        'status': 'Available',
+      });
+      expect(parse(7)?.id, 7);
+      expect(parse(null)?.id, isNull);
+      expect(parse('abc')?.id, isNull);
+      expect(parse('abc'), isNotNull);
     });
 
     test('parses numeric JSON values', () {
