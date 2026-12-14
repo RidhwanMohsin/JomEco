@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.jomcharge"
+    namespace = "my.jomcharge.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.jomcharge"
+        applicationId = "my.jomcharge.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
