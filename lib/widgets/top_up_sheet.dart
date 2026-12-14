@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/account_api.dart';
 import '../state/wallet_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
@@ -36,21 +37,28 @@ class TopUpSheet extends StatefulWidget {
 class _TopUpSheetState extends State<TopUpSheet> {
   int _amountSen = topUpAmountsSen[1];
   bool _saving = false;
-  bool _failed = false;
+  String? _error;
 
   Future<void> _confirm() async {
     setState(() {
       _saving = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await context.read<WalletController>().topUp(_amountSen);
       if (mounted) Navigator.of(context).pop(_amountSen);
+    } on AccountApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.message;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _failed = true;
+          _error = "Couldn't add money. Try again.";
         });
       }
     }
@@ -93,10 +101,10 @@ class _TopUpSheetState extends State<TopUpSheet> {
             const SizedBox(height: AppSpace.l),
             const SampleBadge(label: 'Sample top-up, no real payment is made'),
           ],
-          if (_failed) ...[
+          if (_error != null) ...[
             const SizedBox(height: AppSpace.m),
             Text(
-              "Couldn't add money. Try again.",
+              _error!,
               style: AppText.bodyStrong.copyWith(color: AppColors.danger),
             ),
           ],

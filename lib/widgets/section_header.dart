@@ -18,7 +18,10 @@ class SectionHeader extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: AppSpace.s,
         runSpacing: AppSpace.s,
-        children: [Text(title, style: AppText.heading), ?trailing],
+        children: [
+          Text(title, style: AppText.heading),
+          ?trailing,
+        ],
       ),
     );
   }

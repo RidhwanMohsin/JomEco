@@ -35,3 +35,13 @@ GRANT SELECT (
   ) ON jomcharge_db.stations TO 'jomcharge_sync'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE
   ON jomcharge_db.station_connectors TO 'jomcharge_sync'@'127.0.0.1';
+
+-- API account: app accounts and wallets. It can create users and tokens,
+-- read and change balances, and add wallet history rows. It cannot change
+-- a user's email or password hash after sign-up, or delete users.
+GRANT SELECT (id, name, email, password_hash, created_at), INSERT (name, email, password_hash)
+  ON jomcharge_db.users TO 'jomcharge_api'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON jomcharge_db.auth_tokens TO 'jomcharge_api'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE (balance_sen) ON jomcharge_db.wallets TO 'jomcharge_api'@'127.0.0.1';
+GRANT SELECT, INSERT ON jomcharge_db.wallet_transactions TO 'jomcharge_api'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON jomcharge_db.login_attempts TO 'jomcharge_api'@'127.0.0.1';

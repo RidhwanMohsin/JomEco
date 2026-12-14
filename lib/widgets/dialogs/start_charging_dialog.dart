@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/charging_offer.dart';
+import '../../services/account_api.dart';
 import '../../services/app_services.dart';
 import '../../state/wallet_controller.dart';
 import '../../theme/app_theme.dart';
@@ -62,16 +63,26 @@ class StartChargingDialog extends StatefulWidget {
 
 class _StartChargingDialogState extends State<StartChargingDialog> {
   bool _paying = false;
+  String? _error;
 
   Future<void> _pay(WalletController wallet) async {
-    setState(() => _paying = true);
-    final paid = await wallet.pay(widget.offer.unlockFeeSen);
-    if (!mounted) return;
-    if (paid) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() => _paying = false);
+    setState(() {
+      _paying = true;
+      _error = null;
+    });
+    try {
+      final paid = await wallet.pay(widget.offer.unlockFeeSen);
+      if (!mounted) return;
+      if (paid) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+    } on AccountApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Payment failed. Try again.');
     }
+    if (mounted) setState(() => _paying = false);
   }
 
   @override
@@ -137,6 +148,13 @@ class _StartChargingDialogState extends State<StartChargingDialog> {
                   '${formatRm(fee - balance)} in Wallet to start charging.',
                   style: AppText.bodyStrong.copyWith(color: AppColors.danger),
                 ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpace.m),
+              Text(
+                _error!,
+                style: AppText.bodyStrong.copyWith(color: AppColors.danger),
               ),
             ],
             if (widget.isSample) ...[

@@ -6,8 +6,8 @@ The API response is documented in [API.md](API.md).
 
 | Path | Purpose |
 |---|---|
-| `public/get_stations.php` | The only web-reachable file. Serve `public/` as the document root. |
-| `src/` | Shared code: database connection, Open Charge Map mapping, JSON shaping. |
+| `public/` | The only web-reachable folder (document root): `get_stations.php` plus the account and wallet endpoints. |
+| `src/` | Shared code: database connection, Open Charge Map mapping, JSON shaping, HTTP helpers, accounts and wallet. |
 | `sync_stations.php` | Command-line Open Charge Map import. Not web-reachable. |
 | `schema.sql` | Full schema for a fresh database. |
 | `migrations/` | Changes for existing databases, applied in order. |
@@ -46,6 +46,9 @@ does not change passwords; re-running `configure_database_users.ps1` does.
 - `001_station_details.sql`: adds address, operator, price, connectors and
   `is_active`. Uses `ADD COLUMN IF NOT EXISTS`, which MariaDB supports and
   MySQL 8 does not; on MySQL 8, remove `IF NOT EXISTS` and run it once.
+- `002_users_wallets.sql`: adds `users`, `auth_tokens`, `wallets`,
+  `wallet_transactions` and `login_attempts` for sign-in and the sample
+  wallet. Apply `grants.sql` again afterwards so the API account can use them.
 
 Very old installs created `stations` by hand and also need:
 

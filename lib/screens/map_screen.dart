@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 
 import '../models/station.dart';
 import '../services/app_services.dart';
+import '../services/location_service.dart';
 import '../services/station_api.dart';
+import '../state/location_controller.dart';
 import '../theme/app_theme.dart';
 import '../theme/status_colors.dart';
 import '../widgets/station_sheet.dart';
@@ -20,6 +22,9 @@ const String refreshErrorMessage =
 const String airQualityPlaceholderMessage =
     'The air quality map layer is a placeholder. No readings are shown on '
     'the map yet.';
+
+/// Beyond this, the nearest station is not "near you".
+const double farFromStationsKm = 100;
 
 enum MapLayer { evChargers, airQuality }
 
@@ -53,6 +58,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double _currentZoom = 7.5;
   String _query = '';
   MapLayer _layer = MapLayer.evChargers;
+  bool _locationNoticeDismissed = false;
+  bool _nearestDismissed = false;
 
   // Center the initial map view on Johor.
   final double centerLat = 2.0;
@@ -242,7 +249,39 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Widget? _bottomCard(List<Station> visible) {
+  Future<void> _locate() async {
+    final location = context.read<LocationController>();
+    setState(() {
+      _locationNoticeDismissed = false;
+      _nearestDismissed = false;
+    });
+    final position = await location.locate();
+    if (!mounted || position == null) return;
+    _mapController.move(
+      LatLng(position.latitude, position.longitude),
+      _currentZoom < 12 ? 12 : _currentZoom,
+    );
+  }
+
+  Widget? _bottomCard(List<Station> visible, LocationController location) {
+    final locationError = location.error;
+    if (locationError != null && !_locationNoticeDismissed) {
+      return _OverlayCard(
+        icon: Icons.location_off_rounded,
+        iconColor: AppColors.amber,
+        title: locationError.message,
+        actionLabel: locationError.canOpenSettings
+            ? 'Open settings'
+            : 'Try again',
+        actionIcon: locationError.canOpenSettings
+            ? Icons.settings_rounded
+            : Icons.my_location_rounded,
+        onAction: locationError.canOpenSettings
+            ? location.openSettings
+            : _locate,
+        onClose: () => setState(() => _locationNoticeDismissed = true),
+      );
+    }
     if (_layer == MapLayer.airQuality) {
       return const _OverlayCard(
         icon: Icons.air_rounded,
@@ -283,13 +322,42 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         onAction: _clearSearch,
       );
     }
+    final here = location.position;
+    if (here != null && !_nearestDismissed) {
+      final nearest = location.nearestFirst(visible).first;
+      final distance = location.distanceTo(nearest)!;
+      final farAway = distance > farFromStationsKm;
+      return _OverlayCard(
+        key: const Key('nearest-card'),
+        icon: farAway ? Icons.travel_explore_rounded : Icons.near_me_rounded,
+        iconColor: farAway ? AppColors.amber : AppColors.volt,
+        title: farAway ? 'No chargers near you' : nearest.name,
+        message: farAway
+            ? 'JomCharge lists stations in Johor. The closest is '
+                  '${nearest.name}, ${formatDistance(distance)} away.'
+            : 'Nearest charger${_query.trim().isEmpty ? '' : ' in results'}, '
+                  '${formatDistance(distance)} away in a straight line.',
+        actionLabel: 'View station',
+        actionIcon: Icons.ev_station_rounded,
+        onAction: () {
+          _mapController.move(
+            LatLng(nearest.latitude, nearest.longitude),
+            _currentZoom < 14 ? 14 : _currentZoom,
+          );
+          showStationSheet(context, nearest);
+        },
+        onClose: () => setState(() => _nearestDismissed = true),
+      );
+    }
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final location = context.watch<LocationController>();
     final visible = filterStations(_stations, _query);
-    final bottomCard = _bottomCard(visible);
+    final bottomCard = _bottomCard(visible, location);
+    final here = location.position;
 
     return Stack(
       children: [
@@ -315,6 +383,34 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ),
             if (_layer == MapLayer.evChargers)
               MarkerLayer(markers: _buildMarkers(visible)),
+            if (here != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: LatLng(here.latitude, here.longitude),
+                    width: 28,
+                    height: 28,
+                    child: Semantics(
+                      key: const Key('my-location-dot'),
+                      label: 'Your location',
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.sky,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.sky.withValues(alpha: 0.5),
+                              blurRadius: 12,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
         SafeArea(
@@ -345,8 +441,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(width: AppSpace.s),
-                    _RefreshButton(
-                      isLoading: _isLoading,
+                    _SquareButton(
+                      tooltip: 'Show my location',
+                      busy: location.isLocating,
+                      icon: here == null
+                          ? Icons.location_searching_rounded
+                          : Icons.my_location_rounded,
+                      onPressed: _locate,
+                    ),
+                    const SizedBox(width: AppSpace.s),
+                    _SquareButton(
+                      tooltip: 'Refresh stations',
+                      busy: _isLoading,
+                      icon: Icons.refresh_rounded,
                       onPressed: _fetchStations,
                     ),
                   ],
@@ -391,10 +498,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 }
 
-class _RefreshButton extends StatelessWidget {
-  const _RefreshButton({required this.isLoading, required this.onPressed});
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({
+    required this.tooltip,
+    required this.busy,
+    required this.icon,
+    required this.onPressed,
+  });
 
-  final bool isLoading;
+  final String tooltip;
+  final bool busy;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -408,14 +522,14 @@ class _RefreshButton extends StatelessWidget {
           side: const BorderSide(color: AppColors.outline),
         ),
         child: IconButton(
-          tooltip: 'Refresh stations',
-          onPressed: isLoading ? null : onPressed,
-          icon: isLoading
+          tooltip: tooltip,
+          onPressed: busy ? null : onPressed,
+          icon: busy
               ? const SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2.5),
                 )
-              : const Icon(Icons.refresh_rounded),
+              : Icon(icon),
         ),
       ),
     );
@@ -501,6 +615,7 @@ class _LayerToggle extends StatelessWidget {
 
 class _OverlayCard extends StatelessWidget {
   const _OverlayCard({
+    super.key,
     required this.icon,
     required this.iconColor,
     required this.title,
@@ -508,6 +623,7 @@ class _OverlayCard extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onAction,
+    this.onClose,
     this.showProgress = false,
   });
 
@@ -518,6 +634,9 @@ class _OverlayCard extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final VoidCallback? onAction;
+
+  /// Shows a close button when set.
+  final VoidCallback? onClose;
   final bool showProgress;
 
   @override
@@ -542,6 +661,17 @@ class _OverlayCard extends StatelessWidget {
                 Icon(icon, color: iconColor),
                 const SizedBox(width: AppSpace.m),
                 Expanded(child: Text(title, style: AppText.bodyStrong)),
+                if (onClose != null)
+                  SizedBox.square(
+                    dimension: 32,
+                    child: IconButton(
+                      tooltip: 'Close',
+                      padding: EdgeInsets.zero,
+                      iconSize: 20,
+                      onPressed: onClose,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
               ],
             ),
             if (message != null) ...[

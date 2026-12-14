@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jomcharge/screens/home_screen.dart';
 import 'package:jomcharge/screens/wallet_screen.dart';
+import 'package:jomcharge/services/location_service.dart';
 import 'package:jomcharge/widgets/station_sheet.dart';
 
 import 'helpers/test_app.dart';
@@ -18,7 +19,12 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await pumpApp(tester, balanceSen: 300);
+      final location = FakeLocationService(
+        problem: LocationProblem.deniedForever,
+      );
+      final wallet = await pumpApp(tester, balanceSen: 700, location: location);
+      await wallet.pay(500); // Leaves RM2.00 and a Recent activity row.
+      await settle(tester);
 
       // Home, then its two dialogs.
       await scrollTo(tester, find.text('Grid Info'), HomeScreen);
@@ -54,11 +60,31 @@ void main() {
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('station-marker-2')));
       await settle(tester);
-      expect(find.text('Plugs available'), findsOneWidget);
-      await tester.ensureVisible(find.text(navigateLabel));
+      expect(find.text('Max power'), findsOneWidget);
+      // Distance with location blocked shows the settings prompt.
+      await tester.ensureVisible(find.byKey(const Key('metric-distance')));
       await settle(tester);
-      Navigator.of(tester.element(find.text('Plugs available'))).pop();
+      await tester.tap(find.byKey(const Key('metric-distance')));
       await settle(tester);
+      expect(
+        find.descendant(
+          of: find.byType(StationSheet),
+          matching: find.text('Open settings'),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text(startChargingHereLabel));
+      await settle(tester);
+      Navigator.of(tester.element(find.text('Max power'))).pop();
+      await settle(tester);
+
+      // Nearest charger card once the phone has a position.
+      location
+        ..problem = null
+        ..position = nearMersing;
+      await tester.tap(find.byTooltip('Show my location'));
+      await settle(tester);
+      expect(find.byKey(const Key('nearest-card')), findsOneWidget);
 
       // Wallet and its top-up sheet.
       await openTab(tester, 'Wallet');
@@ -69,6 +95,7 @@ void main() {
       await settle(tester);
       Navigator.of(tester.element(find.text('Top up wallet'))).pop();
       await settle(tester);
+      await scrollTo(tester, find.text('Charging unlock fee'), WalletScreen);
       await scrollTo(tester, find.text('Type 2'), WalletScreen);
     });
   }

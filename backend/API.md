@@ -74,3 +74,47 @@ error log, never to the client.
   }
 ]
 ```
+
+## Accounts and wallet
+
+All account endpoints send and receive JSON (request bodies up to 8 KB) and
+answer with `Cache-Control: no-store`. Every error is
+`{"error": "<message for the user>"}`; server faults give a generic `500`
+and details go to the PHP error log.
+
+Signed-in endpoints need `Authorization: Bearer <token>`. A token is 43
+random characters, valid for 30 days; the database stores only its SHA-256
+hash. A missing token gives `401 "Sign in to continue."`, an unknown or
+expired one `401 "Your session has ended. Sign in again."`.
+
+Wallet money is **sample money**: no real payment takes place.
+
+| Endpoint | Body | Success |
+|---|---|---|
+| `POST /auth_register.php` | `{name, email, password}` | `201 {token, user}` |
+| `POST /auth_login.php` | `{email, password}` | `200 {token, user}` |
+| `POST /auth_logout.php` | (signed in) | `204`, ends this token only |
+| `GET /me.php` | (signed in) | `200 {user}` |
+| `GET /wallet.php` | (signed in) | `200 {balance_sen}` |
+| `POST /wallet_top_up.php` | `{amount_sen}` (signed in) | `200 {balance_sen}` |
+| `POST /charging_start.php` | (signed in) | `200 {balance_sen, charged_sen}` |
+| `GET /wallet_history.php` | (signed in) | `200 {transactions}`, newest first, up to 30 |
+
+`user` is `{id, name, email}`. Amounts are integers in sen (RM1.00 = 100).
+A transaction is `{id, kind, amount_sen, balance_after_sen, created_at}`:
+`kind` is `top_up` or `charge`, `amount_sen` is negative for money out, and
+`created_at` is UTC, for example `2026-12-15T06:05:00Z`.
+
+Rules:
+
+- Name: 1 to 80 characters after trimming. Email: valid, up to 190
+  characters, stored lower-case. Password: 8 to 72 bytes, not only spaces.
+  Breaking a rule gives `422` with the reason.
+- Registering an email already in use gives `409`. A new wallet starts at 0.
+- Wrong email or password gives `401 "Email or password is incorrect."` for
+  both cases. Five failures for one email within 15 minutes give `429`
+  until the window passes.
+- Top-up amounts are 1000, 2000, 5000 or 10000 sen; other amounts, or a
+  balance above RM10,000, give `422`.
+- `charging_start.php` charges the RM5.00 unlock fee on the server. Too low a
+  balance gives `402`. Each change is recorded in `wallet_transactions`.

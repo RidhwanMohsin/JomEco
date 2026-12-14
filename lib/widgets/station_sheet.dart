@@ -1,85 +1,151 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/air_quality.dart';
 import '../models/station.dart';
-import '../models/station_insight.dart';
 import '../services/app_services.dart';
+import '../services/directions_service.dart';
+import '../services/location_service.dart';
+import '../state/location_controller.dart';
 import '../theme/app_theme.dart';
 import '../theme/status_colors.dart';
-import 'sample_badge.dart';
+import 'dialogs/start_charging_dialog.dart';
 import 'status_badge.dart';
 
-const String navigateLabel = 'Navigate via Low-Emission Route';
-const String navigatePlaceholderMessage =
-    "Low-emission routing isn't available yet. This button is a placeholder.";
+const String directionsLabel = 'Get directions';
+const String startChargingHereLabel = 'Start charging here';
+const String notListed = 'Not listed';
 
-/// "9 min" or "2 h 6 min".
-String formatDriveTime(int minutes) {
-  if (minutes < 60) return '$minutes min';
-  final hours = minutes ~/ 60;
-  final rest = minutes % 60;
-  return rest == 0 ? '$hours h' : '$hours h $rest min';
+/// "22 kW" or "7.4 kW".
+String formatKw(double kw) => kw == kw.roundToDouble()
+    ? '${kw.round()} kW'
+    : '${kw.toStringAsFixed(1)} kW';
+
+/// "today", "yesterday", "5 days ago", "3 months ago" or "2 years ago".
+String formatAgo(DateTime time, DateTime now) {
+  final days = now.toUtc().difference(time.toUtc()).inDays;
+  if (days <= 0) return 'today';
+  if (days == 1) return 'yesterday';
+  if (days < 31) return '$days days ago';
+  final months = days ~/ 30;
+  if (months < 12) return months == 1 ? '1 month ago' : '$months months ago';
+  final years = days ~/ 365;
+  return years <= 1 ? '1 year ago' : '$years years ago';
 }
 
+/// Whether the station is reported working, so charging can start there.
+bool canChargeAt(Station station) =>
+    colorForStatus(station.status) == AppColors.volt;
+
 Future<void> showStationSheet(BuildContext context, Station station) {
-  final insights = context.read<AppServices>().stationInsights;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => StationSheet(
+    builder: (sheetContext) => StationSheet(
       station: station,
-      insight: insights.insightFor(station),
-      isSample: insights.isSample,
-      originLabel: insights.originLabel,
+      onStartCharging: () {
+        Navigator.of(sheetContext).pop();
+        startChargingFlow(context);
+      },
     ),
   );
 }
 
-class StationSheet extends StatelessWidget {
-  const StationSheet({
-    super.key,
-    required this.station,
-    required this.insight,
-    required this.isSample,
-    required this.originLabel,
-  });
+class StationSheet extends StatefulWidget {
+  const StationSheet({super.key, required this.station, this.onStartCharging});
 
   final Station station;
-  final StationInsight insight;
-  final bool isSample;
-  final String originLabel;
+  final VoidCallback? onStartCharging;
+
+  @override
+  State<StationSheet> createState() => _StationSheetState();
+}
+
+class _StationSheetState extends State<StationSheet> {
+  bool _opening = false;
+  String? _directionsError;
+
+  Station get _station => widget.station;
+
+  Future<void> _getDirections() async {
+    final directions = context.read<AppServices>().directions;
+    setState(() {
+      _opening = true;
+      _directionsError = null;
+    });
+    final apps = await directions.availableApps();
+    if (!mounted) return;
+    final app = apps.length == 1
+        ? apps.single
+        : await showModalBottomSheet<NavigationApp>(
+            context: context,
+            useSafeArea: true,
+            builder: (_) => _AppChooser(apps: apps),
+          );
+    if (app != null) {
+      final opened = await directions.open(
+        app,
+        _station.latitude,
+        _station.longitude,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        _directionsError =
+            "Couldn't open ${app.label}. Check that it's installed and try "
+            'again.';
+      }
+    }
+    setState(() => _opening = false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final category = AqiCategory.fromIndex(insight.airQualityIndex);
+    final station = _station;
+    final location = context.watch<LocationController>();
+    final now = context.read<AppServices>().clock();
+    final distance = location.distanceTo(station);
+    final power = station.bestPowerKw;
+    final connectorCount = station.totalConnectors;
+    final updated = station.statusUpdatedAt;
+
     final metrics = [
       _Metric(
-        icon: Icons.route_rounded,
+        key: const Key('metric-distance'),
+        icon: Icons.near_me_rounded,
         label: 'Distance',
-        value: '${insight.distanceKm.toStringAsFixed(1)} km',
-        detail: '${formatDriveTime(insight.driveMinutes)} drive',
+        value: distance != null
+            ? formatDistance(distance)
+            : location.isLocating
+            ? 'Finding you…'
+            : 'Tap to see',
+        detail: distance != null
+            ? 'Straight line from you'
+            : 'Uses your location',
+        onTap: distance == null && !location.isLocating
+            ? location.locate
+            : null,
       ),
       _Metric(
         icon: Icons.bolt_rounded,
-        label: 'Power',
-        value: '${insight.powerKw} kW',
-        detail: 'Maximum output',
+        label: 'Max power',
+        value: power == null ? notListed : formatKw(power),
+        detail: station.connectors.isEmpty
+            ? 'Charging type not listed'
+            : station.hasDc
+            ? 'DC fast charging'
+            : 'AC charging',
       ),
       _Metric(
         icon: Icons.ev_station_rounded,
-        label: 'Plugs available',
-        value: '${insight.plugsAvailable} of ${insight.plugsTotal}',
-        detail: insight.plugsAvailable == 0 ? 'All in use' : 'Free now',
-        valueColor: insight.plugsAvailable == 0 ? AppColors.danger : null,
+        label: 'Connectors',
+        value: connectorCount == null ? notListed : '$connectorCount',
+        detail: 'At this station',
       ),
       _Metric(
-        icon: Icons.air_rounded,
-        label: 'Air quality',
-        value: '${insight.airQualityIndex} AQI',
-        detail: category.label,
-        valueColor: colorForAqi(category),
+        icon: Icons.payments_outlined,
+        label: 'Price',
+        value: station.usageCost ?? notListed,
+        detail: 'Set by the operator',
       ),
     ];
 
@@ -109,10 +175,27 @@ class StationSheet extends StatelessWidget {
                   label: station.status,
                   color: colorForStatus(station.status),
                 ),
-                if (isSample) const SampleBadge(label: 'Sample details'),
+                if (updated != null)
+                  Text(
+                    'Status checked ${formatAgo(updated, now)}',
+                    style: AppText.caption,
+                  ),
               ],
             ),
-            const SizedBox(height: AppSpace.xl),
+            const SizedBox(height: AppSpace.l),
+            if (station.address != null)
+              _InfoLine(icon: Icons.place_outlined, text: station.address!),
+            if (station.operator != null)
+              _InfoLine(
+                icon: Icons.business_outlined,
+                text: 'Run by ${station.operator}',
+              ),
+            if (station.usageType != null)
+              _InfoLine(
+                icon: Icons.info_outline_rounded,
+                text: station.usageType!,
+              ),
+            const SizedBox(height: AppSpace.m),
             LayoutBuilder(
               builder: (context, constraints) {
                 final textScale = MediaQuery.textScalerOf(context).scale(1);
@@ -132,43 +215,212 @@ class StationSheet extends StatelessWidget {
                 );
               },
             ),
+            if (location.error != null && distance == null) ...[
+              const SizedBox(height: AppSpace.m),
+              _LocationProblem(controller: location),
+            ],
+            if (station.connectors.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.xl),
+              const Text('Connectors', style: AppText.heading),
+              const SizedBox(height: AppSpace.s),
+              for (final connector in station.groupedConnectors)
+                _ConnectorRow(connector: connector),
+            ],
             const SizedBox(height: AppSpace.m),
-            Text(
-              'Distance and drive time are measured from $originLabel. '
-              'Power, plugs and air quality are sample values.',
+            const Text(
+              'Details from Open Charge Map. Live plug availability is not '
+              'shown, so check at the station.',
               style: AppText.caption,
             ),
             const SizedBox(height: AppSpace.xl),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () {
-                  final messenger = ScaffoldMessenger.of(context);
-                  Navigator.of(context).pop();
-                  messenger
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(content: Text(navigatePlaceholderMessage)),
-                    );
-                },
-                icon: const Icon(Icons.eco_rounded),
-                label: const Text(navigateLabel, textAlign: TextAlign.center),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.l,
-                    vertical: AppSpace.m,
+                onPressed: _opening ? null : _getDirections,
+                icon: _opening
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : const Icon(Icons.directions_rounded),
+                label: const Text(directionsLabel),
+              ),
+            ),
+            if (_directionsError != null) ...[
+              const SizedBox(height: AppSpace.s),
+              Text(
+                _directionsError!,
+                style: AppText.bodyStrong.copyWith(color: AppColors.danger),
+              ),
+            ],
+            const SizedBox(height: AppSpace.s),
+            const Text(
+              'Opens Waze or Google Maps with this station as the destination.',
+              style: AppText.caption,
+            ),
+            if (widget.onStartCharging != null) ...[
+              const SizedBox(height: AppSpace.l),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: canChargeAt(station)
+                      ? widget.onStartCharging
+                      : null,
+                  icon: const Icon(Icons.bolt_rounded),
+                  label: const Text(startChargingHereLabel),
+                ),
+              ),
+              if (!canChargeAt(station)) ...[
+                const SizedBox(height: AppSpace.s),
+                Text(
+                  'Charging can start only at a station reported as '
+                  'operational.',
+                  style: AppText.caption,
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppChooser extends StatelessWidget {
+  const _AppChooser({required this.apps});
+
+  final List<NavigationApp> apps;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.page,
+        0,
+        AppSpace.page,
+        AppSpace.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Get directions with', style: AppText.heading),
+          const SizedBox(height: AppSpace.m),
+          for (final app in apps)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pop(app),
+                  icon: Icon(
+                    app == NavigationApp.waze
+                        ? Icons.navigation_rounded
+                        : Icons.map_rounded,
                   ),
+                  label: Text(app.label),
                 ),
               ),
             ),
-            const SizedBox(height: AppSpace.s),
-            const Center(
-              child: Text(
-                'Placeholder: routing is not available yet',
-                style: AppText.caption,
-                textAlign: TextAlign.center,
+        ],
+      ),
+    );
+  }
+}
+
+class _LocationProblem extends StatelessWidget {
+  const _LocationProblem({required this.controller});
+
+  final LocationController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = controller.error!;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.m),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceRaised,
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(error.message, style: AppText.label),
+          const SizedBox(height: AppSpace.s),
+          TextButton(
+            onPressed: error.canOpenSettings
+                ? controller.openSettings
+                : controller.locate,
+            child: Text(error.canOpenSettings ? 'Open settings' : 'Try again'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: AppColors.textMuted),
+          const SizedBox(width: AppSpace.s),
+          Expanded(child: Text(text, style: AppText.body)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConnectorRow extends StatelessWidget {
+  const _ConnectorRow({required this.connector});
+
+  final StationConnector connector;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      ?connector.currentType,
+      if (connector.powerKw != null) formatKw(connector.powerKw!),
+    ].join(', ');
+    final quantity = connector.quantity;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpace.m),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              connector.isDc
+                  ? Icons.electric_bolt_rounded
+                  : Icons.power_rounded,
+              color: AppColors.volt,
+            ),
+            const SizedBox(width: AppSpace.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(connector.type, style: AppText.bodyStrong),
+                  if (details.isNotEmpty) Text(details, style: AppText.label),
+                ],
               ),
             ),
+            if (quantity != null) Text('×$quantity', style: AppText.heading),
           ],
         ),
       ),
@@ -178,41 +430,51 @@ class StationSheet extends StatelessWidget {
 
 class _Metric extends StatelessWidget {
   const _Metric({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.detail,
-    this.valueColor,
+    this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final String detail;
-  final Color? valueColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.l),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
+    return Material(
+      color: AppColors.surfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 18, color: AppColors.textMuted),
-              const SizedBox(width: AppSpace.s),
-              Expanded(child: Text(label, style: AppText.caption)),
+              Row(
+                children: [
+                  Icon(icon, size: 18, color: AppColors.textMuted),
+                  const SizedBox(width: AppSpace.s),
+                  Expanded(child: Text(label, style: AppText.caption)),
+                ],
+              ),
+              const SizedBox(height: AppSpace.s),
+              Text(
+                value,
+                style: AppText.heading.copyWith(
+                  color: onTap != null ? AppColors.volt : null,
+                ),
+              ),
+              Text(detail, style: AppText.caption),
             ],
           ),
-          const SizedBox(height: AppSpace.s),
-          Text(value, style: AppText.heading.copyWith(color: valueColor)),
-          Text(detail, style: AppText.caption),
-        ],
+        ),
       ),
     );
   }

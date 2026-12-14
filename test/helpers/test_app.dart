@@ -1,24 +1,43 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jomcharge/app.dart';
+import 'package:jomcharge/screens/home_shell.dart';
+import 'package:jomcharge/services/account_api.dart';
 import 'package:jomcharge/services/air_quality_service.dart';
 import 'package:jomcharge/services/app_services.dart';
 import 'package:jomcharge/services/charging_service.dart';
 import 'package:jomcharge/services/grid_service.dart';
-import 'package:jomcharge/services/profile_service.dart';
 import 'package:jomcharge/services/station_api.dart';
-import 'package:jomcharge/services/station_insight_service.dart';
+import 'package:jomcharge/services/directions_service.dart';
+import 'package:jomcharge/services/location_service.dart';
+import 'package:jomcharge/services/token_store.dart';
 import 'package:jomcharge/services/vehicle_service.dart';
 import 'package:jomcharge/services/wallet_service.dart';
+import 'package:jomcharge/state/auth_controller.dart';
 import 'package:jomcharge/state/wallet_controller.dart';
+import 'package:provider/provider.dart';
 
 const twoStationsJson =
     '[{"id":"1","name":"Lotus\'s Parit Raja","latitude":"1.85",'
     '"longitude":"103.08","status":"Operational"},'
     '{"id":"2","name":"Mersing Harbour Centre","latitude":"2.43",'
-    '"longitude":"103.84","status":"Operational"}]';
+    '"longitude":"103.84","status":"Operational",'
+    '"address_line1":"Jalan Abu Bakar","address_line2":null,'
+    '"town":"Mersing","state":"Johor","postcode":"86800",'
+    '"operator":"ChargeSini","usage_type":"Public - Pay At Location",'
+    '"usage_cost":"RM1.20/kWh","number_of_points":2,"max_power_kw":60.0,'
+    '"connectors":[{"type":"CCS (Type 2)","current_type":"DC",'
+    '"power_kw":60.0,"quantity":1,"status":"Operational"},'
+    '{"type":"Type 2 (Socket Only)","current_type":"AC","power_kw":22.0,'
+    '"quantity":2,"status":null}],'
+    '"status_updated_at":"2026-09-10T03:51:00Z"}]';
+
+/// Near Mersing Harbour Centre (about 1 km away).
+const nearMersing = GeoPoint(2.439, 103.84);
 
 http.Response okStations([String body = twoStationsJson]) =>
     http.Response(body, 200);
@@ -45,36 +64,299 @@ class FakeBackend {
   );
 }
 
-/// Sample services with no artificial delay, and a fixed clock (2 pm).
-AppServices testServices(FakeBackend backend) => AppServices(
-  stationApi: backend.api,
-  profile: const SampleProfileService(delay: Duration.zero),
-  vehicle: const SampleVehicleService(delay: Duration.zero),
-  airQuality: const SampleAirQualityService(delay: Duration.zero),
-  grid: const SampleGridService(delay: Duration.zero),
-  charging: const SampleChargingService(delay: Duration.zero),
-  stationInsights: const SampleStationInsightService(),
-  clock: () => DateTime(2026, 12, 15, 14),
-);
+const testEmail = 'aina@example.com';
+const testPassword = 'charge-123';
+const testToken = 'test-token-aina-0000000000000000000000';
 
-/// Pumps the whole app and waits for sample data and stations to load.
+/// An in-memory JomCharge account server that answers like the PHP one.
+/// No real network.
+class FakeAccountServer {
+  FakeAccountServer() {
+    _users[testEmail] = _FakeUser(1, 'Aina Rahman', testEmail, testPassword);
+    _balances[1] = 2550;
+    tokens[testToken] = 1;
+  }
+
+  final Map<String, _FakeUser> _users = {};
+  final Map<int, int> _balances = {};
+  final Map<String, int> tokens = {};
+  final List<FakeTransaction> history = [];
+
+  void _record(int userId, String kind, int amountSen) => history.add(
+    FakeTransaction(
+      userId: userId,
+      id: history.length + 1,
+      kind: kind,
+      amountSen: amountSen,
+      balanceAfterSen: _balances[userId]!,
+      // 2 pm Malaysia time on 15 Dec 2026, a minute apart.
+      createdAt: DateTime.utc(2026, 12, 15, 6, history.length),
+    ),
+  );
+
+  /// When true, every request fails as if the phone were offline.
+  bool offline = false;
+  final List<String> calls = [];
+
+  void setBalance(int sen, {String email = testEmail}) =>
+      _balances[_users[email]!.id] = sen;
+
+  int balanceOf(String email) => _balances[_users[email]!.id]!;
+
+  AccountApi get api => AccountApi(
+    client: MockClient(_handle),
+    baseEndpoint: Uri.parse('https://api.test/get_stations.php'),
+  );
+
+  Future<http.Response> _handle(http.Request request) async {
+    final file = request.url.pathSegments.last;
+    calls.add(file);
+    if (offline) throw http.ClientException('offline');
+
+    final body = request.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(request.body) as Map<String, dynamic>;
+    final auth = request.headers['Authorization'];
+    final userId = auth == null
+        ? null
+        : tokens[auth.replaceFirst('Bearer ', '')];
+    final user = userId == null
+        ? null
+        : _users.values.firstWhere((u) => u.id == userId);
+
+    http.Response json(int status, Object data) =>
+        http.Response(jsonEncode(data), status);
+    http.Response error(int status, String message) =>
+        json(status, {'error': message});
+    String issue(_FakeUser u) {
+      final token = 'token-${u.id}-${tokens.length}-0000000000000000';
+      tokens[token] = u.id;
+      return token;
+    }
+
+    switch (file) {
+      case 'auth_register.php':
+        final email = (body['email'] as String).toLowerCase();
+        if (_users.containsKey(email)) {
+          return error(
+            409,
+            'An account with this email already exists. Sign in instead.',
+          );
+        }
+        final created = _FakeUser(
+          _users.length + 1,
+          body['name'] as String,
+          email,
+          body['password'] as String,
+        );
+        _users[email] = created;
+        _balances[created.id] = 0;
+        return json(201, {'token': issue(created), 'user': created.toJson()});
+      case 'auth_login.php':
+        final found = _users[(body['email'] as String).toLowerCase()];
+        if (found == null || found.password != body['password']) {
+          return error(401, 'Email or password is incorrect.');
+        }
+        return json(200, {'token': issue(found), 'user': found.toJson()});
+      case 'auth_logout.php':
+        tokens.remove(auth?.replaceFirst('Bearer ', ''));
+        return http.Response('', 204);
+    }
+
+    if (user == null) {
+      return error(401, 'Your session has ended. Sign in again.');
+    }
+    switch (file) {
+      case 'me.php':
+        return json(200, {'user': user.toJson()});
+      case 'wallet.php':
+        return json(200, {'balance_sen': _balances[user.id]});
+      case 'wallet_history.php':
+        return json(200, {
+          'transactions': [
+            for (final entry in history.reversed)
+              if (entry.userId == user.id) entry.toJson(),
+          ],
+        });
+      case 'wallet_top_up.php':
+        _balances[user.id] = _balances[user.id]! + (body['amount_sen'] as int);
+        _record(user.id, 'top_up', body['amount_sen'] as int);
+        return json(200, {'balance_sen': _balances[user.id]});
+      case 'charging_start.php':
+        if (_balances[user.id]! < 500) {
+          return error(402, 'Your balance is too low.');
+        }
+        _balances[user.id] = _balances[user.id]! - 500;
+        _record(user.id, 'charge', -500);
+        return json(200, {
+          'balance_sen': _balances[user.id],
+          'charged_sen': 500,
+        });
+    }
+    return error(404, 'Not found.');
+  }
+}
+
+class FakeTransaction {
+  const FakeTransaction({
+    required this.userId,
+    required this.id,
+    required this.kind,
+    required this.amountSen,
+    required this.balanceAfterSen,
+    required this.createdAt,
+  });
+
+  final int userId;
+  final int id;
+  final String kind;
+  final int amountSen;
+  final int balanceAfterSen;
+  final DateTime createdAt;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'kind': kind,
+    'amount_sen': amountSen,
+    'balance_after_sen': balanceAfterSen,
+    'created_at': createdAt.toIso8601String(),
+  };
+}
+
+/// A phone position that tests control. With neither [position] nor
+/// [problem] set, the phone cannot get a fix.
+class FakeLocationService implements LocationService {
+  FakeLocationService({this.position, this.problem});
+
+  GeoPoint? position;
+  LocationProblem? problem;
+  int requests = 0;
+  final List<LocationProblem> settingsOpened = [];
+
+  @override
+  Future<GeoPoint> currentPosition() async {
+    requests++;
+    if (problem != null) throw LocationException(problem!);
+    if (position == null) {
+      throw const LocationException(LocationProblem.unavailable);
+    }
+    return position!;
+  }
+
+  @override
+  Future<void> openSettings(LocationProblem problem) async =>
+      settingsOpened.add(problem);
+}
+
+/// Records which app and point directions were opened with.
+class FakeDirectionsService implements DirectionsService {
+  FakeDirectionsService({
+    this.apps = const [NavigationApp.waze, NavigationApp.googleMaps],
+    this.opens = true,
+  });
+
+  final List<NavigationApp> apps;
+  final bool opens;
+  final List<(NavigationApp, double, double)> opened = [];
+
+  @override
+  Future<List<NavigationApp>> availableApps() async => apps;
+
+  @override
+  Future<bool> open(
+    NavigationApp app,
+    double latitude,
+    double longitude,
+  ) async {
+    opened.add((app, latitude, longitude));
+    return opens;
+  }
+}
+
+class _FakeUser {
+  _FakeUser(this.id, this.name, this.email, this.password);
+
+  final int id;
+  final String name;
+  final String email;
+  final String password;
+
+  Map<String, Object> toJson() => {'id': id, 'name': name, 'email': email};
+}
+
+/// Sample services with no artificial delay, and a fixed clock (2 pm).
+AppServices testServices(
+  FakeBackend backend,
+  FakeAccountServer accounts, {
+  FakeLocationService? location,
+  FakeDirectionsService? directions,
+}) {
+  final accountApi = accounts.api;
+  return AppServices(
+    stationApi: backend.api,
+    accountApi: accountApi,
+    vehicle: const SampleVehicleService(delay: Duration.zero),
+    airQuality: const SampleAirQualityService(delay: Duration.zero),
+    grid: const SampleGridService(delay: Duration.zero),
+    charging: const SampleChargingService(delay: Duration.zero),
+    location: location ?? FakeLocationService(),
+    directions: directions ?? FakeDirectionsService(),
+    walletFor: (auth) => ApiWalletService(
+      api: accountApi,
+      token: auth.token!,
+      onSessionExpired: auth.sessionExpired,
+    ),
+    clock: () => DateTime(2026, 12, 15, 14),
+  );
+}
+
+/// Pumps the whole app signed in as Aina and waits for data to load.
+/// Returns the signed-in wallet.
 Future<WalletController> pumpApp(
   WidgetTester tester, {
   FakeBackend? backend,
+  FakeAccountServer? accounts,
+  FakeLocationService? location,
+  FakeDirectionsService? directions,
   int balanceSen = 2550,
 }) async {
-  final wallet = WalletController(
-    InMemoryWalletService(initialBalanceSen: balanceSen),
+  final server = accounts ?? FakeAccountServer();
+  server.setBalance(balanceSen);
+  await pumpAppWithToken(
+    tester,
+    token: testToken,
+    backend: backend,
+    accounts: server,
+    location: location,
+    directions: directions,
   );
-  await wallet.load();
-  await tester.pumpWidget(
-    JomChargeApp(
-      services: testServices(backend ?? FakeBackend([okStations()])),
-      wallet: wallet,
-    ),
+  return tester.element(find.byType(HomeShell)).read<WalletController>();
+}
+
+/// Pumps the whole app with [token] saved (null = signed out).
+Future<AuthController> pumpAppWithToken(
+  WidgetTester tester, {
+  required String? token,
+  FakeBackend? backend,
+  FakeAccountServer? accounts,
+  FakeLocationService? location,
+  FakeDirectionsService? directions,
+}) async {
+  final server = accounts ?? FakeAccountServer();
+  final services = testServices(
+    backend ?? FakeBackend([okStations()]),
+    server,
+    location: location,
+    directions: directions,
   );
+  final auth = AuthController(
+    api: services.accountApi,
+    tokens: MemoryTokenStore(token),
+  );
+  await tester.pumpWidget(JomChargeApp(services: services, auth: auth));
+  await auth.restore();
   await settle(tester);
-  return wallet;
+  return auth;
 }
 
 /// Lets futures and short animations finish without waiting on the

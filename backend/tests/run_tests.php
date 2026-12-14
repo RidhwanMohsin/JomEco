@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../src/ocm_mapper.php';
 require __DIR__ . '/../src/station_presenter.php';
+require __DIR__ . '/../src/accounts.php';
 
 $failures = 0;
 $passes = 0;
@@ -159,6 +160,63 @@ check('empty override ignored', jomcharge_present_station(['id' => 1, 'name' => 
 check('no connectors means null max power', $plain['max_power_kw'], null);
 check('no connectors is empty list', $plain['connectors'], []);
 check('int coordinates become floats', $plain['latitude'], 2.0);
+
+// --- accounts: validation, tokens and request parsing ------------------
+/** The ApiError [$fn] throws, as "status: message", or 'no error'. */
+function api_error(callable $fn): string
+{
+    try {
+        $fn();
+        return 'no error';
+    } catch (ApiError $error) {
+        return "{$error->status}: {$error->getMessage()}";
+    }
+}
+
+check('name trimmed and spaces collapsed', jomcharge_clean_name("  Aina   Binti \t Ali "), 'Aina Binti Ali');
+check('empty name refused', api_error(fn () => jomcharge_clean_name('   ')), '422: Enter your name.');
+check('non-string name refused', api_error(fn () => jomcharge_clean_name(42)), '422: Enter your name.');
+check('80-character name allowed', api_error(fn () => jomcharge_clean_name(str_repeat('a', 80))), 'no error');
+check('81-character name refused', api_error(fn () => jomcharge_clean_name(str_repeat('a', 81))), '422: Name must be 80 characters or fewer.');
+check('multibyte name counted by characters', api_error(fn () => jomcharge_clean_name(str_repeat('é', 80))), 'no error');
+
+check('email lower-cased and trimmed', jomcharge_clean_email('  Aina@Example.COM '), 'aina@example.com');
+check('bad email refused', api_error(fn () => jomcharge_clean_email('aina@')), '422: Enter a valid email address.');
+check('array email refused', api_error(fn () => jomcharge_clean_email(['a@b.co'])), '422: Enter a valid email address.');
+
+check('short password refused', api_error(fn () => jomcharge_check_new_password('1234567')), '422: Password must be at least 8 characters.');
+check('8-character password allowed', jomcharge_check_new_password('12345678'), '12345678');
+check('73-byte password refused', api_error(fn () => jomcharge_check_new_password(str_repeat('a', 73))), '422: Password must be 72 characters or fewer.');
+check('spaces-only password refused', api_error(fn () => jomcharge_check_new_password('         ')), '422: Password cannot be only spaces.');
+check('non-string password refused', api_error(fn () => jomcharge_check_new_password(12345678)), '422: Password must be at least 8 characters.');
+
+check('RM20 top-up allowed', jomcharge_check_top_up_amount(2000), 2000);
+check('odd top-up refused', api_error(fn () => jomcharge_check_top_up_amount(1234)), '422: Choose RM10, RM20, RM50 or RM100.');
+check('string top-up refused', api_error(fn () => jomcharge_check_top_up_amount('2000')), '422: Choose RM10, RM20, RM50 or RM100.');
+check('negative top-up refused', api_error(fn () => jomcharge_check_top_up_amount(-2000)), '422: Choose RM10, RM20, RM50 or RM100.');
+
+check('RM format', jomcharge_format_rm(123450), 'RM1,234.50');
+$tokenA = jomcharge_new_token();
+check('token is 43 url-safe characters', (bool) preg_match('/^[A-Za-z0-9_-]{43}$/', $tokenA), true);
+check('tokens differ', $tokenA === jomcharge_new_token(), false);
+check('token hash is sha256 hex', strlen(jomcharge_token_hash($tokenA)), 64);
+check('bearer parsed', jomcharge_bearer_token("Bearer {$tokenA}"), $tokenA);
+check('bearer is case-sensitive scheme with spaces trimmed', jomcharge_bearer_token("  Bearer   {$tokenA} "), $tokenA);
+check('missing header', jomcharge_bearer_token(null), null);
+check('basic auth ignored', jomcharge_bearer_token('Basic dXNlcjpwYXNz'), null);
+check('short token ignored', jomcharge_bearer_token('Bearer abc'), null);
+check('token with bad characters ignored', jomcharge_bearer_token('Bearer ' . str_repeat('a', 30) . "'--"), null);
+
+check('JSON body parsed', jomcharge_json_body('{"email":"a@b.co"}'), ['email' => 'a@b.co']);
+check('empty body is empty', jomcharge_json_body(''), []);
+check('bad JSON refused', api_error(fn () => jomcharge_json_body('{nope')), '400: Request body must be JSON.');
+check('JSON list refused', api_error(fn () => jomcharge_json_body('[1,2]')), '400: Request body must be a JSON object.');
+check('JSON string refused', api_error(fn () => jomcharge_json_body('"hi"')), '400: Request body must be a JSON object.');
+check('huge body refused', api_error(fn () => jomcharge_json_body(str_repeat(' ', 8193))), '413: Request is too large.');
+check('public user has no password hash', jomcharge_public_user(['id' => '3', 'name' => 'A', 'email' => 'a@b.co', 'password_hash' => 'x']), ['id' => 3, 'name' => 'A', 'email' => 'a@b.co']);
+
+check('transaction shaped with UTC time', jomcharge_public_transaction(['id' => '7', 'kind' => 'charge', 'amount_sen' => '-500', 'balance_after_sen' => '1500', 'created_unix' => '1797328800', 'user_id' => '9']), ['id' => 7, 'kind' => 'charge', 'amount_sen' => -500, 'balance_after_sen' => 1500, 'created_at' => '2026-12-15T10:00:00Z']);
+check('transaction without time', jomcharge_public_transaction(['id' => 1, 'kind' => 'top_up', 'amount_sen' => 1000, 'balance_after_sen' => 1000, 'created_unix' => null])['created_at'], null);
 
 echo "{$passes} passed, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

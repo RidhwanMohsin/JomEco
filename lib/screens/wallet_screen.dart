@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../models/connector_info.dart';
 import '../models/grid_mix.dart';
+import '../models/wallet_transaction.dart';
 import '../services/app_services.dart';
+import '../state/auth_controller.dart';
 import '../state/wallet_controller.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
@@ -31,6 +33,15 @@ class _WalletScreenState extends State<WalletScreen> {
       .loadConnectors();
 
   @override
+  void initState() {
+    super.initState();
+    // After this frame: loading notifies listeners, which can't happen
+    // while the tree is building.
+    final wallet = context.read<WalletController>();
+    WidgetsBinding.instance.addPostFrameCallback((_) => wallet.loadHistory());
+  }
+
+  @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: ListView(
@@ -44,6 +55,9 @@ class _WalletScreenState extends State<WalletScreen> {
           const Text('JomCharge Wallet', style: AppText.title),
           const SizedBox(height: AppSpace.xl),
           const _BalanceCard(),
+          const SizedBox(height: AppSpace.xxxl),
+          const SectionHeader('Recent activity'),
+          const _HistoryCard(),
           const SizedBox(height: AppSpace.xxxl),
           const SectionHeader('Live Grid Insights'),
           AppCard(
@@ -107,6 +121,200 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               );
             },
+          ),
+          const SizedBox(height: AppSpace.xxxl),
+          const SectionHeader('Account'),
+          const _AccountCard(),
+        ],
+      ),
+    );
+  }
+}
+
+/// "15 Dec, 2:05 pm" in the phone's time zone.
+String formatWhen(DateTime time) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final local = time.toLocal();
+  final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  final half = local.hour < 12 ? 'am' : 'pm';
+  return '${local.day} ${months[local.month - 1]}, $hour:$minute $half';
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard();
+
+  static const int _shown = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final wallet = context.watch<WalletController>();
+    final history = wallet.history;
+
+    final Widget child;
+    if (wallet.historyHasError) {
+      child = InlineError(
+        message: "Couldn't load your activity.",
+        onRetry: wallet.loadHistory,
+      );
+    } else if (history == null) {
+      child = const InlineLoading(message: 'Loading activity…');
+    } else if (history.isEmpty) {
+      child = const Text(
+        'No activity yet. Top-ups and charging fees will show here.',
+        style: AppText.label,
+      );
+    } else {
+      final shown = history.take(_shown).toList();
+      child = Column(
+        children: [
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) const Divider(height: AppSpace.xl),
+            _HistoryRow(entry: shown[i]),
+          ],
+        ],
+      );
+    }
+
+    return AppCard(padding: const EdgeInsets.all(AppSpace.l), child: child);
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({required this.entry});
+
+  final WalletTransaction entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = entry.amountSen >= 0;
+    final amount = '${incoming ? '+' : '−'}${formatRm(entry.amountSen.abs())}';
+    final when = entry.createdAt;
+    // With large text the amount moves under the title instead of beside it.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final amountText = Text(
+      amount,
+      style: AppText.bodyStrong.copyWith(
+        color: incoming ? AppColors.volt : AppColors.text,
+      ),
+    );
+    final balanceText = Text(
+      'Balance ${formatRm(entry.balanceAfterSen)}',
+      style: AppText.caption,
+    );
+    return Semantics(
+      container: true,
+      child: Row(
+        crossAxisAlignment: stacked
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: incoming ? AppColors.voltSoft : AppColors.surfaceRaised,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              incoming ? Icons.add_rounded : Icons.bolt_rounded,
+              size: 20,
+              color: incoming ? AppColors.volt : AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(entry.title, style: AppText.bodyStrong),
+                if (when != null)
+                  Text(formatWhen(when), style: AppText.caption),
+                if (stacked) ...[amountText, balanceText],
+              ],
+            ),
+          ),
+          if (!stacked) ...[
+            const SizedBox(width: AppSpace.s),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [amountText, balanceText],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountCard extends StatelessWidget {
+  const _AccountCard();
+
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final auth = context.read<AuthController>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out of JomCharge?'),
+        content: const Text(
+          'Your wallet stays with your account. Sign in again to use it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await auth.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.person_rounded, color: AppColors.textMuted),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(user?.name ?? '', style: AppText.heading),
+                    Text(user?.email ?? '', style: AppText.label),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.l),
+          OutlinedButton.icon(
+            onPressed: () => _confirmSignOut(context),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Sign out'),
           ),
         ],
       ),

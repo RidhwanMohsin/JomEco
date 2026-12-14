@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/air_quality.dart';
 import '../models/battery_status.dart';
-import '../models/user_profile.dart';
 import '../services/app_services.dart';
+import '../state/auth_controller.dart';
 import '../state/wallet_controller.dart';
 import '../theme/app_theme.dart';
 import '../theme/status_colors.dart';
@@ -43,7 +43,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final AppServices _services = context.read<AppServices>();
-  late Future<UserProfile> _profile = _services.profile.loadProfile();
   late Future<BatteryStatus> _battery = _services.vehicle.loadBattery();
   late Future<AirQuality> _airQuality = _services.airQuality.loadCurrent();
 
@@ -60,9 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _Header(
             greeting: greetingFor(_services.clock()),
-            profile: _profile,
-            onRetryProfile: () =>
-                setState(() => _profile = _services.profile.loadProfile()),
+            name: context.watch<AuthController>().user?.firstName ?? '',
             onOpenWallet: widget.onOpenWallet,
           ),
           const SizedBox(height: AppSpace.xxl),
@@ -146,14 +143,12 @@ class _HomeScreenState extends State<HomeScreen> {
 class _Header extends StatelessWidget {
   const _Header({
     required this.greeting,
-    required this.profile,
-    required this.onRetryProfile,
+    required this.name,
     required this.onOpenWallet,
   });
 
   final String greeting;
-  final Future<UserProfile> profile;
-  final VoidCallback onRetryProfile;
+  final String name;
   final VoidCallback onOpenWallet;
 
   @override
@@ -170,21 +165,7 @@ class _Header extends StatelessWidget {
           children: [
             Text(greeting, style: AppText.label),
             const SizedBox(height: 2),
-            FutureBuilder<UserProfile>(
-              future: profile,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return TextButton(
-                    onPressed: onRetryProfile,
-                    child: const Text('Retry loading name'),
-                  );
-                }
-                return Text(
-                  snapshot.data?.firstName ?? '…',
-                  style: AppText.title,
-                );
-              },
-            ),
+            Text(name, style: AppText.title),
           ],
         ),
         _BalancePill(onTap: onOpenWallet),
