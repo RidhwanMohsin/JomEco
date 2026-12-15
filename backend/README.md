@@ -55,6 +55,10 @@ does not change passwords; re-running `configure_database_users.ps1` does.
 - `004_station_reports.sql`: adds `station_reports` for drivers' "Charged
   fine" / "Not working" reports. Apply `grants.sql` again afterwards. Until
   then stations load without reports.
+- `005_admin.sql`: adds `users.is_admin`. Apply `grants.sql` again
+  afterwards, then make an account admin by hand as root:
+  `UPDATE users SET is_admin = 1 WHERE email = '<email>';`. Admins get Admin
+  tools in Wallet and can set a station's status from its sheet.
 
 Very old installs created `stations` by hand and also need:
 

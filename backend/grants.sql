@@ -58,3 +58,10 @@ GRANT SELECT, INSERT, DELETE ON jomcharge_db.favourite_stations TO 'jomcharge_ap
 -- them is public through get_stations.php (counts only, never who).
 GRANT SELECT, INSERT, UPDATE (outcome, created_at)
   ON jomcharge_db.station_reports TO 'jomcharge_api'@'127.0.0.1';
+
+-- Migration 005. The API reads the admin flag (it can never set it: that is
+-- done by hand as root), and admins can set a station's status override
+-- and remove driver reports.
+GRANT SELECT (is_admin) ON jomcharge_db.users TO 'jomcharge_api'@'127.0.0.1';
+GRANT UPDATE (status_override) ON jomcharge_db.stations TO 'jomcharge_api'@'127.0.0.1';
+GRANT DELETE ON jomcharge_db.station_reports TO 'jomcharge_api'@'127.0.0.1';

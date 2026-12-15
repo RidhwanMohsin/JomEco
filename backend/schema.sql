@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS users (
   -- password_hash() output. The plain password is never stored.
   password_hash VARCHAR(255) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Set by hand (migration 005). Admins can override station status.
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -67,7 +67,9 @@ class _GridInsightsDialogState extends State<GridInsightsDialog> {
                 if (snapshot.hasError) {
                   return InlineError(
                     message: "Couldn't load the grid mix.",
-                    onRetry: () => setState(() => _mix = widget.load()),
+                    onRetry: () => setState(() {
+                      _mix = widget.load();
+                    }),
                   );
                 }
                 final mix = snapshot.data;

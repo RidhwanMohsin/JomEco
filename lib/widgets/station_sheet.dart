@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/admin_overview.dart';
 import '../models/driver_reports.dart';
 import '../models/station.dart';
+import '../services/account_api.dart';
+import '../services/admin_service.dart';
 import '../services/app_services.dart';
 import '../services/directions_service.dart';
 import '../services/location_service.dart';
@@ -38,8 +41,9 @@ String formatAgo(DateTime time, DateTime now) {
 }
 
 /// Whether the station is reported working, so charging can start there.
-bool canChargeAt(Station station) =>
-    colorForStatus(station.status) == AppColors.volt;
+bool canChargeAt(Station station) => canChargeStatus(station.status);
+
+bool canChargeStatus(String status) => colorForStatus(status) == AppColors.volt;
 
 Future<void> showStationSheet(BuildContext context, Station station) {
   return showModalBottomSheet<void>(
@@ -72,6 +76,33 @@ class _StationSheetState extends State<StationSheet> {
   String? _saveError;
 
   late DriverReports _reports = widget.station.driverReports;
+
+  /// The status an admin just set here, shown until the map refreshes.
+  String? _adminStatus;
+  bool _settingStatus = false;
+  String? _statusError;
+
+  String get _status => _adminStatus ?? widget.station.status;
+
+  Future<void> _setStatus(AdminStatus? status) async {
+    final admin = AdminService(
+      context.read<AppServices>().accountApi,
+      context.read<AuthController>(),
+    );
+    setState(() {
+      _settingStatus = true;
+      _statusError = null;
+    });
+    try {
+      final shown = await admin.setStatus(_station.id!, status);
+      if (mounted) setState(() => _adminStatus = shown);
+    } on AccountApiException catch (error) {
+      if (mounted) setState(() => _statusError = error.message);
+    } finally {
+      if (mounted) setState(() => _settingStatus = false);
+    }
+  }
+
   ReportOutcome? _myReport;
   ReportOutcome? _sendingReport;
   String? _reportError;
@@ -156,6 +187,7 @@ class _StationSheetState extends State<StationSheet> {
     final power = station.bestPowerKw;
     final connectorCount = station.totalConnectors;
     final updated = station.statusUpdatedAt;
+    final isAdmin = context.watch<AuthController>().user?.isAdmin ?? false;
 
     final metrics = [
       _Metric(
@@ -235,10 +267,7 @@ class _StationSheetState extends State<StationSheet> {
               runSpacing: AppSpace.s,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                StatusBadge(
-                  label: station.status,
-                  color: colorForStatus(station.status),
-                ),
+                StatusBadge(label: _status, color: colorForStatus(_status)),
                 if (_reports.lastOutcome == ReportOutcome.notWorking)
                   const StatusBadge(
                     key: Key('reported-not-working'),
@@ -343,14 +372,14 @@ class _StationSheetState extends State<StationSheet> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: canChargeAt(station)
+                  onPressed: canChargeStatus(_status)
                       ? widget.onStartCharging
                       : null,
                   icon: const Icon(Icons.bolt_rounded),
                   label: const Text(startChargingHereLabel),
                 ),
               ),
-              if (!canChargeAt(station)) ...[
+              if (!canChargeStatus(_status)) ...[
                 const SizedBox(height: AppSpace.s),
                 Text(
                   'Charging can start only at a station reported as '
@@ -358,6 +387,15 @@ class _StationSheetState extends State<StationSheet> {
                   style: AppText.caption,
                 ),
               ],
+            ],
+            if (isAdmin && station.id != null) ...[
+              const SizedBox(height: AppSpace.xxl),
+              _AdminStatusControl(
+                status: _status,
+                busy: _settingStatus,
+                error: _statusError,
+                onSet: _setStatus,
+              ),
             ],
           ],
         ),
@@ -710,6 +748,95 @@ class _DriverReportsSection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Admins only: set this station's status by hand, or go back to Open
+/// Charge Map's. Drivers see the new status after the map refreshes.
+class _AdminStatusControl extends StatelessWidget {
+  const _AdminStatusControl({
+    required this.status,
+    required this.busy,
+    required this.error,
+    required this.onSet,
+  });
+
+  final String status;
+  final bool busy;
+  final String? error;
+  final ValueChanged<AdminStatus?> onSet;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget choice(String label, AdminStatus? value) {
+      final selected = value != null && value.apiValue == status;
+      return ChoiceChip(
+        key: ValueKey('admin-status-${value?.name ?? 'source'}'),
+        label: Text(label),
+        selected: selected,
+        onSelected: busy || selected ? null : (_) => onSet(value),
+        showCheckmark: false,
+        labelStyle: AppText.label.copyWith(
+          color: selected ? AppColors.onVolt : AppColors.text,
+        ),
+        selectedColor: AppColors.volt,
+        backgroundColor: AppColors.surfaceRaised,
+      );
+    }
+
+    return Container(
+      key: const Key('admin-status'),
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.amber.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.admin_panel_settings_rounded,
+                color: AppColors.amber,
+              ),
+              const SizedBox(width: AppSpace.s),
+              const Expanded(
+                child: Text('Admin: station status', style: AppText.heading),
+              ),
+              if (busy)
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.s),
+          const Text(
+            'Overrides the Open Charge Map status for every driver.',
+            style: AppText.caption,
+          ),
+          const SizedBox(height: AppSpace.m),
+          Wrap(
+            spacing: AppSpace.s,
+            runSpacing: AppSpace.s,
+            children: [
+              choice('Operational', AdminStatus.operational),
+              choice('Under maintenance', AdminStatus.maintenance),
+              choice('Not operational', AdminStatus.notOperational),
+              choice('Use Open Charge Map', null),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: AppSpace.s),
+            Text(
+              error!,
+              style: AppText.label.copyWith(color: AppColors.danger),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

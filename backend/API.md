@@ -107,7 +107,29 @@ Wallet money is **sample money**: no real payment takes place.
 | `POST /station_report.php` | `{station_id, outcome}` (signed in) | `200 {driver_reports}` |
 | `POST /account_delete.php` | `{password}` (signed in) | `204`, deletes everything for the account |
 
-`user` is `{id, name, email}`. Amounts are integers in sen (RM1.00 = 100).
+`user` is `{id, name, email, is_admin}`. Amounts are integers in sen (RM1.00 = 100).
+### Admin
+
+Admin endpoints answer `403 "Only JomCharge admins can do this."` to anyone
+whose account is not marked `is_admin` (set by hand in the database; the
+API can read the flag but never change it).
+
+| Endpoint | Body | Success |
+|---|---|---|
+| `GET /admin_overview.php` | | `200 {totals, reports, overrides}` |
+| `POST /admin_station_status.php` | `{station_id, status}` | `200 {station_id, status}` |
+| `POST /admin_report_delete.php` | `{station_id, user_id}` | `204` |
+
+- `totals` is `{users, stations, reports_30_days, problem_reports_30_days}`.
+- `reports` lists the newest 50 driver reports:
+  `{station_id, station_name, user_id, reporter_name, outcome, reported_at}`.
+- `overrides` lists stations with a hand-set status:
+  `{station_id, station_name, status, source_status}`.
+- `status` is `Operational`, `Under Maintenance` or `Not Operational`
+  (exact spelling), or `null` to show Open Charge Map's status again. It is
+  stored in `stations.status_override` and shown to every driver. The answer
+  is the status the app now shows.
+
 A transaction is `{id, kind, amount_sen, balance_after_sen, created_at}`:
 `kind` is `top_up` or `charge`, `amount_sen` is negative for money out, and
 `created_at` is UTC, for example `2026-12-15T06:05:00Z`.

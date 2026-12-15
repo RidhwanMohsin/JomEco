@@ -6,6 +6,7 @@ import '../models/grid_mix.dart';
 import '../models/wallet_transaction.dart';
 import '../services/app_services.dart';
 import 'account/change_password_screen.dart';
+import 'admin_screen.dart';
 import 'account/delete_account_screen.dart';
 import '../state/auth_controller.dart';
 import '../state/wallet_controller.dart';
@@ -69,8 +70,9 @@ class _WalletScreenState extends State<WalletScreen> {
                 if (snapshot.hasError) {
                   return InlineError(
                     message: "Couldn't load the grid mix.",
-                    onRetry: () =>
-                        setState(() => _grid = _services.grid.loadMix()),
+                    onRetry: () => setState(() {
+                      _grid = _services.grid.loadMix();
+                    }),
                   );
                 }
                 final mix = snapshot.data;
@@ -95,9 +97,9 @@ class _WalletScreenState extends State<WalletScreen> {
               if (snapshot.hasError) {
                 return InlineError(
                   message: "Couldn't load connectors.",
-                  onRetry: () => setState(
-                    () => _connectors = _services.charging.loadConnectors(),
-                  ),
+                  onRetry: () => setState(() {
+                    _connectors = _services.charging.loadConnectors();
+                  }),
                 );
               }
               final connectors = snapshot.data;
@@ -325,6 +327,17 @@ class _AccountCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpace.l),
+          if (user?.isAdmin ?? false) ...[
+            FilledButton.icon(
+              key: const Key('admin-tools'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AdminScreen()),
+              ),
+              icon: const Icon(Icons.admin_panel_settings_rounded),
+              label: const Text('Admin tools'),
+            ),
+            const SizedBox(height: AppSpace.s),
+          ],
           OutlinedButton.icon(
             onPressed: () => _changePassword(context),
             icon: const Icon(Icons.password_rounded),

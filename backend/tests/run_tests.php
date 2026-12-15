@@ -10,6 +10,7 @@ require __DIR__ . '/../src/ocm_mapper.php';
 require __DIR__ . '/../src/station_presenter.php';
 require __DIR__ . '/../src/accounts.php';
 require __DIR__ . '/../src/stations.php';
+require __DIR__ . '/../src/admin.php';
 
 $failures = 0;
 $passes = 0;
@@ -214,7 +215,7 @@ check('bad JSON refused', api_error(fn () => jomcharge_json_body('{nope')), '400
 check('JSON list refused', api_error(fn () => jomcharge_json_body('[1,2]')), '400: Request body must be a JSON object.');
 check('JSON string refused', api_error(fn () => jomcharge_json_body('"hi"')), '400: Request body must be a JSON object.');
 check('huge body refused', api_error(fn () => jomcharge_json_body(str_repeat(' ', 8193))), '413: Request is too large.');
-check('public user has no password hash', jomcharge_public_user(['id' => '3', 'name' => 'A', 'email' => 'a@b.co', 'password_hash' => 'x']), ['id' => 3, 'name' => 'A', 'email' => 'a@b.co']);
+check('public user has no password hash', jomcharge_public_user(['id' => '3', 'name' => 'A', 'email' => 'a@b.co', 'password_hash' => 'x']), ['id' => 3, 'name' => 'A', 'email' => 'a@b.co', 'is_admin' => false]);
 
 check('transaction shaped with UTC time', jomcharge_public_transaction(['id' => '7', 'kind' => 'charge', 'amount_sen' => '-500', 'balance_after_sen' => '1500', 'created_unix' => '1797328800', 'user_id' => '9']), ['id' => 7, 'kind' => 'charge', 'amount_sen' => -500, 'balance_after_sen' => 1500, 'created_at' => '2026-12-15T10:00:00Z']);
 check('transaction without time', jomcharge_public_transaction(['id' => 1, 'kind' => 'top_up', 'amount_sen' => 1000, 'balance_after_sen' => 1000, 'created_unix' => null])['created_at'], null);
@@ -249,6 +250,21 @@ check('unknown outcomes are ignored', jomcharge_summarise_reports([
 ]), []);
 check('outcome accepted', jomcharge_check_outcome('not_working'), 'not_working');
 check('other outcome refused', api_error(fn () => jomcharge_check_outcome('maybe')), '422: Say whether charging worked.');
+
+
+check('public user carries the admin flag', jomcharge_public_user(['id' => '3', 'name' => 'A', 'email' => 'a@b.c', 'is_admin' => 1])['is_admin'], true);
+check('public user without the flag is not admin', jomcharge_public_user(['id' => 3, 'name' => 'A', 'email' => 'a@b.c'])['is_admin'], false);
+check('admin status accepted', jomcharge_check_admin_status('Under Maintenance'), 'Under Maintenance');
+check('null admin status clears', jomcharge_check_admin_status(null), null);
+check('other admin status refused', api_error(fn () => jomcharge_check_admin_status('Broken')), '422: Choose Operational, Under Maintenance or Not Operational.');
+check('admin status is case-sensitive', api_error(fn () => jomcharge_check_admin_status('operational')), '422: Choose Operational, Under Maintenance or Not Operational.');
+check('admin report row shaped', jomcharge_admin_report([
+    'station_id' => '2', 'station_name' => 'Mersing', 'user_id' => '5',
+    'reporter_name' => 'Aina', 'outcome' => 'working', 'reported_unix' => 1765778700,
+]), [
+    'station_id' => 2, 'station_name' => 'Mersing', 'user_id' => 5,
+    'reporter_name' => 'Aina', 'outcome' => 'working', 'reported_at' => '2025-12-15T06:05:00Z',
+]);
 
 
 echo "{$passes} passed, {$failures} failed\n";

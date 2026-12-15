@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/admin_overview.dart';
 import '../models/app_user.dart';
 import '../models/driver_reports.dart';
 import '../models/station.dart';
@@ -168,6 +169,45 @@ class AccountApi {
     );
     return DriverReports.tryParse(body['driver_reports']);
   }
+
+  /// Admin only: totals, recent driver reports and hand-set statuses.
+  Future<AdminOverview> adminOverview(String token) async {
+    final body = await _send('GET', 'admin_overview.php', token: token);
+    try {
+      return AdminOverview.fromJson(body);
+    } on FormatException {
+      throw const AccountApiException('Something went wrong. Try again.');
+    }
+  }
+
+  /// Admin only: sets a station's status by hand, or with null goes back
+  /// to Open Charge Map's. Returns the status the app now shows.
+  Future<String> adminSetStatus(
+    String token,
+    int stationId,
+    AdminStatus? status,
+  ) async {
+    final body = await _send(
+      'POST',
+      'admin_station_status.php',
+      token: token,
+      body: {'station_id': stationId, 'status': status?.apiValue},
+    );
+    final shown = body['status'];
+    if (shown is! String || shown.isEmpty) {
+      throw const AccountApiException('Something went wrong. Try again.');
+    }
+    return shown;
+  }
+
+  /// Admin only: removes one driver's report for a station.
+  Future<void> adminDeleteReport(String token, int stationId, int userId) =>
+      _send(
+        'POST',
+        'admin_report_delete.php',
+        token: token,
+        body: {'station_id': stationId, 'user_id': userId},
+      );
 
   List<Station> _stations(Map<String, dynamic> body) {
     try {

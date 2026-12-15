@@ -74,15 +74,16 @@ class _HomeScreenState extends State<HomeScreen> {
               final battery = _BatteryCard(
                 battery: _battery,
                 isSample: _services.vehicle.isSample,
-                onRetry: () =>
-                    setState(() => _battery = _services.vehicle.loadBattery()),
+                onRetry: () => setState(() {
+                  _battery = _services.vehicle.loadBattery();
+                }),
               );
               final air = _AirQualityCard(
                 airQuality: _airQuality,
                 isSample: _services.airQuality.isSample,
-                onRetry: () => setState(
-                  () => _airQuality = _services.airQuality.loadCurrent(),
-                ),
+                onRetry: () => setState(() {
+                  _airQuality = _services.airQuality.loadCurrent();
+                }),
               );
               if (useStackedLayout(context, constraints.maxWidth)) {
                 return Column(

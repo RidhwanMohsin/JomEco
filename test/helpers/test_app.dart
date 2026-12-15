@@ -96,6 +96,13 @@ class FakeAccountServer {
   /// When true, sending a driver report fails with a server error.
   bool failReports = false;
 
+  /// Hand-set station statuses by station id.
+  final Map<int, String> overrides = {};
+
+  void makeAdmin(String email) => _users[email]!.isAdmin = true;
+
+  void revokeAdmin(String email) => _users[email]!.isAdmin = false;
+
   /// Stations the favourites endpoint can return, by id.
   final Map<int, Object?> _stationsById = {
     for (final s in jsonDecode(twoStationsJson) as List)
@@ -194,6 +201,13 @@ class FakeAccountServer {
       for (final id in favourites[user.id] ?? const <int>[]) _stationsById[id],
     ];
     switch (file) {
+      case 'admin_overview.php':
+      case 'admin_station_status.php':
+      case 'admin_report_delete.php':
+        if (!user.isAdmin) {
+          return error(403, 'Only JomCharge admins can do this.');
+        }
+        return _admin(file, body, json, error);
       case 'station_report.php':
         if (failReports) return error(500, 'Something went wrong.');
         final id = body['station_id'] as int;
@@ -269,6 +283,68 @@ class FakeAccountServer {
         });
     }
     return error(404, 'Not found.');
+  }
+
+  http.Response _admin(
+    String file,
+    Map<String, dynamic> body,
+    http.Response Function(int, Object) json,
+    http.Response Function(int, String) error,
+  ) {
+    switch (file) {
+      case 'admin_station_status.php':
+        final id = body['station_id'] as int;
+        if (!_stationsById.containsKey(id)) {
+          return error(404, 'That station is no longer listed.');
+        }
+        final status = body['status'] as String?;
+        if (status == null) {
+          overrides.remove(id);
+        } else {
+          overrides[id] = status;
+        }
+        return json(200, {
+          'station_id': id,
+          'status': status ?? (_stationsById[id] as Map)['status'],
+        });
+      case 'admin_report_delete.php':
+        reports.remove((body['user_id'] as int, body['station_id'] as int));
+        return http.Response('', 204);
+    }
+    String nameOf(int id) => '${(_stationsById[id] as Map)['name']}';
+    return json(200, {
+      'totals': {
+        'users': _users.length,
+        'stations': _stationsById.length,
+        'reports_30_days': reports.length,
+        'problem_reports_30_days': reports.values
+            .where((o) => o == 'not_working')
+            .length,
+      },
+      'reports': [
+        for (final MapEntry(key: (userId, stationId), value: outcome)
+            in reports.entries)
+          {
+            'station_id': stationId,
+            'station_name': nameOf(stationId),
+            'user_id': userId,
+            'reporter_name': _users.values
+                .firstWhere((u) => u.id == userId)
+                .name,
+            'outcome': outcome,
+            'reported_at': '2026-12-15T05:00:00Z',
+          },
+      ],
+      'overrides': [
+        for (final MapEntry(key: id, value: status) in overrides.entries)
+          {
+            'station_id': id,
+            'station_name': nameOf(id),
+            'status': status,
+            'source_status': (_stationsById[id] as Map)['status'],
+          },
+      ],
+    });
   }
 }
 
@@ -355,8 +431,14 @@ class _FakeUser {
   final String name;
   final String email;
   String password;
+  bool isAdmin = false;
 
-  Map<String, Object> toJson() => {'id': id, 'name': name, 'email': email};
+  Map<String, Object> toJson() => {
+    'id': id,
+    'name': name,
+    'email': email,
+    'is_admin': isAdmin,
+  };
 }
 
 /// Sample services with no artificial delay, and a fixed clock (2 pm).
@@ -365,12 +447,13 @@ AppServices testServices(
   FakeAccountServer accounts, {
   FakeLocationService? location,
   FakeDirectionsService? directions,
+  VehicleService? vehicle,
 }) {
   final accountApi = accounts.api;
   return AppServices(
     stationApi: backend.api,
     accountApi: accountApi,
-    vehicle: const SampleVehicleService(delay: Duration.zero),
+    vehicle: vehicle ?? const SampleVehicleService(delay: Duration.zero),
     airQuality: const SampleAirQualityService(delay: Duration.zero),
     grid: const SampleGridService(delay: Duration.zero),
     charging: const SampleChargingService(delay: Duration.zero),
@@ -403,6 +486,7 @@ Future<WalletController> pumpApp(
   FakeAccountServer? accounts,
   FakeLocationService? location,
   FakeDirectionsService? directions,
+  VehicleService? vehicle,
   int balanceSen = 2550,
 }) async {
   final server = accounts ?? FakeAccountServer();
@@ -414,6 +498,7 @@ Future<WalletController> pumpApp(
     accounts: server,
     location: location,
     directions: directions,
+    vehicle: vehicle,
   );
   return tester.element(find.byType(HomeShell)).read<WalletController>();
 }
@@ -426,6 +511,7 @@ Future<AuthController> pumpAppWithToken(
   FakeAccountServer? accounts,
   FakeLocationService? location,
   FakeDirectionsService? directions,
+  VehicleService? vehicle,
 }) async {
   final server = accounts ?? FakeAccountServer();
   final services = testServices(
@@ -433,6 +519,7 @@ Future<AuthController> pumpAppWithToken(
     server,
     location: location,
     directions: directions,
+    vehicle: vehicle,
   );
   final auth = AuthController(
     api: services.accountApi,

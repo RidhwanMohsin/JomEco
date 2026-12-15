@@ -86,10 +86,15 @@ function jomcharge_token_hash(string $token): string
     return hash('sha256', $token);
 }
 
-/** @param array{id:int|string,name:string,email:string} $row */
+/** @param array{id:int|string,name:string,email:string,is_admin?:int|string|bool} $row */
 function jomcharge_public_user(array $row): array
 {
-    return ['id' => (int) $row['id'], 'name' => $row['name'], 'email' => $row['email']];
+    return [
+        'id' => (int) $row['id'],
+        'name' => $row['name'],
+        'email' => $row['email'],
+        'is_admin' => (bool) ($row['is_admin'] ?? false),
+    ];
 }
 
 // --- Database ----------------------------------------------------------
@@ -116,7 +121,7 @@ function jomcharge_register(mysqli $db, string $name, string $email, string $pas
         }
         throw $error;
     }
-    return ['id' => $userId, 'name' => $name, 'email' => $email];
+    return jomcharge_public_user(['id' => $userId, 'name' => $name, 'email' => $email]);
 }
 
 /**
@@ -139,7 +144,7 @@ function jomcharge_sign_in(mysqli $db, string $email, string $password): array
         throw new ApiError(429, "Too many attempts. Try again in {$window} minutes.");
     }
 
-    $find = $db->prepare('SELECT id, name, email, password_hash FROM users WHERE email = ?');
+    $find = $db->prepare('SELECT id, name, email, is_admin, password_hash FROM users WHERE email = ?');
     $find->bind_param('s', $email);
     $find->execute();
     $user = $find->get_result()->fetch_assoc();
@@ -188,7 +193,7 @@ function jomcharge_require_user(mysqli $db, ?string $authorizationHeader): array
     }
     $hash = jomcharge_token_hash($token);
     $find = $db->prepare(
-        'SELECT u.id, u.name, u.email FROM auth_tokens t
+        'SELECT u.id, u.name, u.email, u.is_admin FROM auth_tokens t
          JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = ? AND t.expires_at > UTC_TIMESTAMP()'
     );

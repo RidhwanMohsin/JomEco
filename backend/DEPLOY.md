@@ -30,12 +30,19 @@ Check: `https://api.yourdomain.my/get_stations.php` returns stations, and
 2. Run `schema.sql` (fresh install) in phpMyAdmin.
 3. Run `grants.sql`, after changing every `'…'@'127.0.0.1'` to the users
    and host your provider gave you. On cPanel, where you cannot run GRANT,
-   give the API user these rights instead: SELECT on `stations` and
-   `station_connectors`; SELECT, INSERT, UPDATE, DELETE on `users`,
-   `auth_tokens`, `wallets`, `wallet_transactions`, `login_attempts` and
-   `favourite_stations`. Give the sync user SELECT, INSERT, UPDATE, DELETE
+   give the API user these rights instead: SELECT and UPDATE on `stations`
+   (it only ever changes `status_override`), SELECT on `station_connectors`;
+   SELECT, INSERT, UPDATE, DELETE on `users`, `auth_tokens`, `wallets`,
+   `wallet_transactions`, `login_attempts`, `favourite_stations` and
+   `station_reports`. Give the sync user SELECT, INSERT, UPDATE, DELETE
    on `stations` and `station_connectors` only.
 4. Never open MySQL to the internet.
+
+Make your own account admin after signing up in the app (phpMyAdmin, SQL):
+
+```sql
+UPDATE users SET is_admin = 1 WHERE email = 'you@example.com';
+```
 
 Moving your local stations instead of re-syncing: export `stations` and
 `station_connectors` only. Do not copy `users` or wallet tables from the
