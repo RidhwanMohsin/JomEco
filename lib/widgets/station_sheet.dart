@@ -5,6 +5,7 @@ import '../models/station.dart';
 import '../services/app_services.dart';
 import '../services/directions_service.dart';
 import '../services/location_service.dart';
+import '../state/favourites_controller.dart';
 import '../state/location_controller.dart';
 import '../theme/app_theme.dart';
 import '../theme/status_colors.dart';
@@ -14,6 +15,8 @@ import 'status_badge.dart';
 const String directionsLabel = 'Get directions';
 const String startChargingHereLabel = 'Start charging here';
 const String notListed = 'Not listed';
+const String saveStationLabel = 'Save station';
+const String unsaveStationLabel = 'Remove from saved';
 
 /// "22 kW" or "7.4 kW".
 String formatKw(double kw) => kw == kw.roundToDouble()
@@ -64,6 +67,23 @@ class StationSheet extends StatefulWidget {
 class _StationSheetState extends State<StationSheet> {
   bool _opening = false;
   String? _directionsError;
+  String? _saveError;
+
+  Future<void> _toggleSaved() async {
+    final favourites = context.read<FavouritesController>();
+    final saving = !favourites.isFavourite(_station);
+    setState(() => _saveError = null);
+    try {
+      await favourites.toggle(_station);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _saveError = saving
+            ? "Couldn't save this station. Try again."
+            : "Couldn't remove this station. Try again.",
+      );
+    }
+  }
 
   Station get _station => widget.station;
 
@@ -164,7 +184,22 @@ class _StationSheetState extends State<StationSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(station.name, style: AppText.title),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Text(station.name, style: AppText.title)),
+                const SizedBox(width: AppSpace.s),
+                _SaveButton(station: station, onPressed: _toggleSaved),
+              ],
+            ),
+            if (_saveError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpace.xs),
+                child: Text(
+                  _saveError!,
+                  style: AppText.label.copyWith(color: AppColors.danger),
+                ),
+              ),
             const SizedBox(height: AppSpace.m),
             Wrap(
               spacing: AppSpace.s,
@@ -476,6 +511,33 @@ class _Metric extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Heart that saves the station to the account, or removes it.
+class _SaveButton extends StatelessWidget {
+  const _SaveButton({required this.station, required this.onPressed});
+
+  final Station station;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final favourites = context.watch<FavouritesController>();
+    if (!favourites.canSave(station)) return const SizedBox.shrink();
+    final saved = favourites.isFavourite(station);
+    return IconButton(
+      key: const Key('save-station'),
+      tooltip: saved ? unsaveStationLabel : saveStationLabel,
+      isSelected: saved,
+      onPressed: favourites.isSaving(station) ? null : onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.surfaceRaised,
+        minimumSize: const Size.square(48),
+      ),
+      icon: const Icon(Icons.favorite_border_rounded),
+      selectedIcon: const Icon(Icons.favorite_rounded, color: AppColors.volt),
     );
   }
 }

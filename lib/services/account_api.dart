@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/app_user.dart';
+import '../models/station.dart';
 import '../models/wallet_transaction.dart';
 import 'station_api.dart';
 
@@ -112,6 +113,52 @@ class AccountApi {
   /// Pays the connector unlock fee. The server decides the fee.
   Future<int> startCharging(String token) async =>
       _balance(await _send('POST', 'charging_start.php', token: token));
+
+  /// Sets a new password. Other devices are signed out; this one stays in.
+  Future<void> changePassword(
+    String token, {
+    required String currentPassword,
+    required String newPassword,
+  }) => _send(
+    'POST',
+    'account_password.php',
+    token: token,
+    body: {'current_password': currentPassword, 'new_password': newPassword},
+  );
+
+  /// Deletes the account and everything stored with it. Cannot be undone.
+  Future<void> deleteAccount(String token, {required String password}) => _send(
+    'POST',
+    'account_delete.php',
+    token: token,
+    body: {'password': password},
+  );
+
+  /// The account's favourite stations, newest favourite first.
+  Future<List<Station>> favourites(String token) async =>
+      _stations(await _send('GET', 'favourites.php', token: token));
+
+  /// Saves or removes a favourite and returns the updated list.
+  Future<List<Station>> setFavourite(
+    String token,
+    int stationId, {
+    required bool favourite,
+  }) async => _stations(
+    await _send(
+      'POST',
+      'favourites.php',
+      token: token,
+      body: {'station_id': stationId, 'favourite': favourite},
+    ),
+  );
+
+  List<Station> _stations(Map<String, dynamic> body) {
+    try {
+      return parseStations(body['stations']);
+    } on FormatException {
+      throw const AccountApiException('Something went wrong. Try again.');
+    }
+  }
 
   Future<Map<String, dynamic>> _send(
     String method,

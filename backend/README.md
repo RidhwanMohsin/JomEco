@@ -49,6 +49,9 @@ does not change passwords; re-running `configure_database_users.ps1` does.
 - `002_users_wallets.sql`: adds `users`, `auth_tokens`, `wallets`,
   `wallet_transactions` and `login_attempts` for sign-in and the sample
   wallet. Apply `grants.sql` again afterwards so the API account can use them.
+- `003_favourites_account.sql`: adds `favourite_stations`. Apply `grants.sql`
+  again afterwards; it also lets the API change passwords and delete an
+  account at the user's request.
 
 Very old installs created `stations` by hand and also need:
 
@@ -115,10 +118,13 @@ Run a one-time sync with:
 .\backend\run_station_sync.ps1
 ```
 
-After confirming it works, schedule that command daily in Windows Task
-Scheduler. Flutter reads the resulting rows through `public/get_stations.php`.
+After confirming it works, schedule it daily with
+`.\backend\register_sync_task.ps1` (Windows Task Scheduler, 03:30). Flutter reads the resulting rows through `public/get_stations.php`.
 
 ## Native mobile deployment
+
+Step-by-step checklist: [DEPLOY.md](DEPLOY.md). Hosts without environment
+variables can use `config.local.php` (copy `config.example.php`).
 
 Upload the `backend` folder to a PHP 8.2+ server with MySQL/MariaDB and the
 `mysqli` (mysqlnd), `curl`, and `mbstring` extensions. Point the document

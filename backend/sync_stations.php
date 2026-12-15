@@ -13,8 +13,8 @@ if (PHP_SAPI !== 'cli') {
 // of the currently active synced stations (protects against partial data).
 const JOMCHARGE_MIN_SEEN_RATIO = 0.5;
 
-$apiKey = getenv('OPENCHARGEMAP_API_KEY');
-if ($apiKey === false || trim($apiKey) === '') {
+$apiKey = jomcharge_env('OPENCHARGEMAP_API_KEY');
+if ($apiKey === null) {
     fwrite(STDERR, "Set OPENCHARGEMAP_API_KEY before running this script.\n");
     exit(1);
 }

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jomcharge/app.dart';
 import 'package:jomcharge/screens/home_shell.dart';
+import 'package:jomcharge/services/favourites_service.dart';
 import 'package:jomcharge/services/account_api.dart';
 import 'package:jomcharge/services/air_quality_service.dart';
 import 'package:jomcharge/services/app_services.dart';
@@ -81,6 +82,22 @@ class FakeAccountServer {
   final Map<int, int> _balances = {};
   final Map<String, int> tokens = {};
   final List<FakeTransaction> history = [];
+
+  /// Saved station ids per user id, newest first.
+  final Map<int, List<int>> favourites = {};
+
+  /// When true, saving or removing a favourite fails with a server error.
+  bool failFavourites = false;
+
+  /// Stations the favourites endpoint can return, by id.
+  final Map<int, Object?> _stationsById = {
+    for (final s in jsonDecode(twoStationsJson) as List)
+      int.parse((s as Map)['id'] as String): s,
+  };
+
+  bool hasUser(String email) => _users.containsKey(email);
+
+  String passwordOf(String email) => _users[email]!.password;
 
   void _record(int userId, String kind, int amountSen) => history.add(
     FakeTransaction(
@@ -166,7 +183,39 @@ class FakeAccountServer {
     if (user == null) {
       return error(401, 'Your session has ended. Sign in again.');
     }
+    List<Object?> savedJson() => [
+      for (final id in favourites[user.id] ?? const <int>[]) _stationsById[id],
+    ];
     switch (file) {
+      case 'favourites.php':
+        if (request.method == 'POST') {
+          if (failFavourites) return error(500, 'Something went wrong.');
+          final id = body['station_id'] as int;
+          if (!_stationsById.containsKey(id)) {
+            return error(404, 'That station is no longer listed.');
+          }
+          final list = favourites.putIfAbsent(user.id, () => [])..remove(id);
+          if (body['favourite'] == true) list.insert(0, id);
+        }
+        return json(200, {'stations': savedJson()});
+      case 'account_password.php':
+        if (body['current_password'] != user.password) {
+          return error(403, 'Your current password is incorrect.');
+        }
+        user.password = body['new_password'] as String;
+        final current = auth!.replaceFirst('Bearer ', '');
+        tokens.removeWhere((t, id) => id == user.id && t != current);
+        return http.Response('', 204);
+      case 'account_delete.php':
+        if (body['password'] != user.password) {
+          return error(403, 'Your current password is incorrect.');
+        }
+        _users.remove(user.email);
+        _balances.remove(user.id);
+        favourites.remove(user.id);
+        history.removeWhere((entry) => entry.userId == user.id);
+        tokens.removeWhere((_, id) => id == user.id);
+        return http.Response('', 204);
       case 'me.php':
         return json(200, {'user': user.toJson()});
       case 'wallet.php':
@@ -279,7 +328,7 @@ class _FakeUser {
   final int id;
   final String name;
   final String email;
-  final String password;
+  String password;
 
   Map<String, Object> toJson() => {'id': id, 'name': name, 'email': email};
 }
@@ -302,6 +351,11 @@ AppServices testServices(
     location: location ?? FakeLocationService(),
     directions: directions ?? FakeDirectionsService(),
     walletFor: (auth) => ApiWalletService(
+      api: accountApi,
+      token: auth.token!,
+      onSessionExpired: auth.sessionExpired,
+    ),
+    favouritesFor: (auth) => ApiFavouritesService(
       api: accountApi,
       token: auth.token!,
       onSessionExpired: auth.sessionExpired,

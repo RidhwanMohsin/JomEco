@@ -15,6 +15,7 @@ import '../widgets/big_number.dart';
 import '../widgets/dialogs/grid_insights_dialog.dart';
 import '../widgets/dialogs/start_charging_dialog.dart';
 import '../widgets/sample_badge.dart';
+import '../widgets/saved_stations_card.dart';
 import '../widgets/section_header.dart';
 import '../widgets/state_views.dart';
 import '../widgets/status_badge.dart';
@@ -33,9 +34,14 @@ bool useStackedLayout(BuildContext context, double width) {
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onOpenWallet});
+  const HomeScreen({
+    super.key,
+    required this.onOpenWallet,
+    required this.onOpenMap,
+  });
 
   final VoidCallback onOpenWallet;
+  final VoidCallback onOpenMap;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -134,6 +140,9 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
           ),
+          const SizedBox(height: AppSpace.xxxl),
+          const SectionHeader('Saved stations'),
+          SavedStationsCard(onOpenMap: widget.onOpenMap),
         ],
       ),
     );

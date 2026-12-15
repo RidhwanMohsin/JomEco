@@ -7,9 +7,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../models/station.dart';
+import '../models/station_filter.dart';
 import '../services/app_services.dart';
 import '../services/location_service.dart';
 import '../services/station_api.dart';
+import '../state/favourites_controller.dart';
 import '../state/location_controller.dart';
 import '../theme/app_theme.dart';
 import '../theme/status_colors.dart';
@@ -57,6 +59,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Timer? _refreshTimer;
   double _currentZoom = 7.5;
   String _query = '';
+  final Set<StationFilter> _filters = {};
   MapLayer _layer = MapLayer.evChargers;
   bool _locationNoticeDismissed = false;
   bool _nearestDismissed = false;
@@ -241,6 +244,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     setState(() => _query = '');
   }
 
+  void _clearSearchAndFilters() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _filters.clear();
+    });
+  }
+
+  void _toggleFilter(StationFilter filter) => setState(() {
+    if (!_filters.remove(filter)) _filters.add(filter);
+  });
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -312,14 +327,38 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       );
     }
     if (visible.isEmpty) {
+      final searching = _query.trim().isNotEmpty;
+      if (_filters.isEmpty) {
+        return _OverlayCard(
+          icon: Icons.search_off_rounded,
+          iconColor: AppColors.textMuted,
+          title: 'No stations named "${_query.trim()}".',
+          message:
+              'Check the spelling or clear the search to see all stations.',
+          actionLabel: 'Clear search',
+          actionIcon: Icons.close_rounded,
+          onAction: _clearSearch,
+        );
+      }
+      final onlySaved =
+          _filters.length == 1 &&
+          _filters.contains(StationFilter.saved) &&
+          !searching;
       return _OverlayCard(
-        icon: Icons.search_off_rounded,
+        key: const Key('no-filter-match'),
+        icon: Icons.filter_alt_off_rounded,
         iconColor: AppColors.textMuted,
-        title: 'No stations named "${_query.trim()}".',
-        message: 'Check the spelling or clear the search to see all stations.',
-        actionLabel: 'Clear search',
+        title: onlySaved
+            ? 'No saved stations yet.'
+            : 'No stations match ${searching ? 'your search and ' : ''}these '
+                  'filters.',
+        message: onlySaved
+            ? 'Open a station and tap the heart to save it here.'
+            : 'Some stations do not list their plugs, so they are hidden '
+                  'by plug filters.',
+        actionLabel: searching ? 'Clear search and filters' : 'Clear filters',
         actionIcon: Icons.close_rounded,
-        onAction: _clearSearch,
+        onAction: _clearSearchAndFilters,
       );
     }
     final here = location.position;
@@ -335,7 +374,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         message: farAway
             ? 'JomCharge lists stations in Johor. The closest is '
                   '${nearest.name}, ${formatDistance(distance)} away.'
-            : 'Nearest charger${_query.trim().isEmpty ? '' : ' in results'}, '
+            : 'Nearest charger${_query.trim().isEmpty && _filters.isEmpty ? '' : ' in results'}, '
                   '${formatDistance(distance)} away in a straight line.',
         actionLabel: 'View station',
         actionIcon: Icons.ev_station_rounded,
@@ -355,7 +394,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final location = context.watch<LocationController>();
-    final visible = filterStations(_stations, _query);
+    final favourites = context.watch<FavouritesController>();
+    final visible = applyFilters(
+      filterStations(_stations, _query),
+      _filters,
+      isSaved: favourites.isFavourite,
+    );
     final bottomCard = _bottomCard(visible, location);
     final here = location.position;
 
@@ -463,6 +507,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   value: _layer,
                   onChanged: (layer) => setState(() => _layer = layer),
                 ),
+                if (_layer == MapLayer.evChargers) ...[
+                  const SizedBox(height: AppSpace.s),
+                  _FilterBar(selected: _filters, onToggle: _toggleFilter),
+                ],
                 // The status card shares this column with the controls, so
                 // on small screens or large text it scrolls instead of
                 // covering them. Empty space here lets map gestures through.
@@ -698,6 +746,59 @@ class _OverlayCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// One row of filter chips that scrolls sideways when it doesn't fit.
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({required this.selected, required this.onToggle});
+
+  final Set<StationFilter> selected;
+  final ValueChanged<StationFilter> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final filter in StationFilter.values) ...[
+            FilterChip(
+              key: ValueKey('filter-${filter.name}'),
+              label: Text(filter.label),
+              selected: selected.contains(filter),
+              onSelected: (_) => onToggle(filter),
+              showCheckmark: false,
+              avatar: filter == StationFilter.saved
+                  ? Icon(
+                      selected.contains(filter)
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 18,
+                    )
+                  : null,
+              labelStyle: AppText.label.copyWith(
+                color: selected.contains(filter)
+                    ? AppColors.onVolt
+                    : AppColors.text,
+              ),
+              backgroundColor: AppColors.surface,
+              selectedColor: AppColors.volt,
+              side: BorderSide(
+                color: selected.contains(filter)
+                    ? AppColors.volt
+                    : AppColors.outline,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.chip + 2),
+              ),
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+            ),
+            const SizedBox(width: AppSpace.s),
+          ],
+        ],
       ),
     );
   }

@@ -5,6 +5,8 @@ import '../models/connector_info.dart';
 import '../models/grid_mix.dart';
 import '../models/wallet_transaction.dart';
 import '../services/app_services.dart';
+import 'account/change_password_screen.dart';
+import 'account/delete_account_screen.dart';
 import '../state/auth_controller.dart';
 import '../state/wallet_controller.dart';
 import '../theme/app_theme.dart';
@@ -287,6 +289,18 @@ class _AccountCard extends StatelessWidget {
     if (confirmed == true) await auth.signOut();
   }
 
+  Future<void> _changePassword(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
+    );
+    if (changed == true) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text(passwordChangedMessage)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthController>().user;
@@ -312,9 +326,26 @@ class _AccountCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.l),
           OutlinedButton.icon(
+            onPressed: () => _changePassword(context),
+            icon: const Icon(Icons.password_rounded),
+            label: const Text('Change password'),
+          ),
+          const SizedBox(height: AppSpace.s),
+          OutlinedButton.icon(
             onPressed: () => _confirmSignOut(context),
             icon: const Icon(Icons.logout_rounded),
             label: const Text('Sign out'),
+          ),
+          const SizedBox(height: AppSpace.s),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DeleteAccountScreen(),
+              ),
+            ),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Delete account'),
           ),
         ],
       ),

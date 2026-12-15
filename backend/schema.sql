@@ -124,3 +124,16 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   PRIMARY KEY (id),
   KEY ix_login_attempts_email (email, attempted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Favourite stations per account (migration 003).
+CREATE TABLE IF NOT EXISTS favourite_stations (
+  user_id INT UNSIGNED NOT NULL,
+  station_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, station_id),
+  KEY ix_favourite_stations_station (station_id),
+  CONSTRAINT fk_favourite_stations_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_favourite_stations_station FOREIGN KEY (station_id)
+    REFERENCES stations (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

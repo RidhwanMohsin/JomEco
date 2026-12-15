@@ -38,10 +38,18 @@ GRANT SELECT, INSERT, DELETE
 
 -- API account: app accounts and wallets. It can create users and tokens,
 -- read and change balances, and add wallet history rows. It cannot change
--- a user's email or password hash after sign-up, or delete users.
+-- a user's name or email after sign-up (password changes and account
+-- deletion are granted further down, for migration 003).
 GRANT SELECT (id, name, email, password_hash, created_at), INSERT (name, email, password_hash)
   ON jomcharge_db.users TO 'jomcharge_api'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE ON jomcharge_db.auth_tokens TO 'jomcharge_api'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE (balance_sen) ON jomcharge_db.wallets TO 'jomcharge_api'@'127.0.0.1';
 GRANT SELECT, INSERT ON jomcharge_db.wallet_transactions TO 'jomcharge_api'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE ON jomcharge_db.login_attempts TO 'jomcharge_api'@'127.0.0.1';
+
+-- Migration 003. The API may change a password hash (the user must give
+-- the current password) and delete an account (the user must confirm with
+-- the password); the database removes that user's tokens, wallet, history
+-- and favourites with it.
+GRANT UPDATE (password_hash), DELETE ON jomcharge_db.users TO 'jomcharge_api'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON jomcharge_db.favourite_stations TO 'jomcharge_api'@'127.0.0.1';

@@ -1,0 +1,19 @@
+# Apache settings for the public API folder.
+Options -Indexes
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+</IfModule>
+
+# Pass the Authorization header to PHP (some CGI/FastCGI setups drop it).
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
+# Never serve hidden files such as .env.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>

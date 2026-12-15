@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Backend secrets for hosts without environment variables
+backend/config.local.php

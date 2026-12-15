@@ -30,7 +30,10 @@ class _HomeShellState extends State<HomeShell> {
         body: IndexedStack(
           index: _index,
           children: [
-            HomeScreen(onOpenWallet: () => _select(2)),
+            HomeScreen(
+              onOpenWallet: () => _select(2),
+              onOpenMap: () => _select(1),
+            ),
             const MapScreen(),
             const WalletScreen(),
           ],

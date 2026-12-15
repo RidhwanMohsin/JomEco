@@ -9,6 +9,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/ocm_mapper.php';
 require __DIR__ . '/../src/station_presenter.php';
 require __DIR__ . '/../src/accounts.php';
+require __DIR__ . '/../src/stations.php';
 
 $failures = 0;
 $passes = 0;
@@ -217,6 +218,22 @@ check('public user has no password hash', jomcharge_public_user(['id' => '3', 'n
 
 check('transaction shaped with UTC time', jomcharge_public_transaction(['id' => '7', 'kind' => 'charge', 'amount_sen' => '-500', 'balance_after_sen' => '1500', 'created_unix' => '1797328800', 'user_id' => '9']), ['id' => 7, 'kind' => 'charge', 'amount_sen' => -500, 'balance_after_sen' => 1500, 'created_at' => '2026-12-15T10:00:00Z']);
 check('transaction without time', jomcharge_public_transaction(['id' => 1, 'kind' => 'top_up', 'amount_sen' => 1000, 'balance_after_sen' => 1000, 'created_unix' => null])['created_at'], null);
+
+check('station id accepted', jomcharge_check_station_id(12), 12);
+check('station id as string refused', api_error(fn () => jomcharge_check_station_id('12')), '422: Choose a station.');
+check('zero station id refused', api_error(fn () => jomcharge_check_station_id(0)), '422: Choose a station.');
+
+$configFile = tempnam(sys_get_temp_dir(), 'jc') . '.php';
+file_put_contents($configFile, "<?php return ['A' => 'from-file', 'BLANK' => '  '];");
+check('local config read', jomcharge_local_config($configFile)['A'], 'from-file');
+check('missing local config is empty', jomcharge_local_config($configFile . '.missing'), []);
+unlink($configFile);
+putenv('JOMCHARGE_TEST_SETTING=  keep spaces ');
+check('environment wins and keeps the exact value', jomcharge_env('JOMCHARGE_TEST_SETTING'), '  keep spaces ');
+putenv('JOMCHARGE_TEST_SETTING= ');
+check('blank setting is unset', jomcharge_env('JOMCHARGE_TEST_SETTING'), null);
+putenv('JOMCHARGE_TEST_SETTING');
+
 
 echo "{$passes} passed, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

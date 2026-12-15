@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/config.php';
+
 /**
  * Shared request and response handling for the JSON endpoints.
  */
@@ -21,8 +23,8 @@ final class ApiError extends RuntimeException
  */
 function jomcharge_start_request(array $allowed): string
 {
-    $allowedOrigin = getenv('JOMCHARGE_ALLOWED_ORIGIN');
-    if ($allowedOrigin !== false && trim($allowedOrigin) !== '') {
+    $allowedOrigin = jomcharge_env('JOMCHARGE_ALLOWED_ORIGIN');
+    if ($allowedOrigin !== null) {
         header('Access-Control-Allow-Origin: ' . trim($allowedOrigin));
         header('Access-Control-Allow-Methods: ' . implode(', ', [...$allowed, 'OPTIONS']));
         header('Access-Control-Allow-Headers: Authorization, Content-Type');

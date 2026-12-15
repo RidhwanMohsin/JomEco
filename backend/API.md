@@ -99,6 +99,10 @@ Wallet money is **sample money**: no real payment takes place.
 | `POST /wallet_top_up.php` | `{amount_sen}` (signed in) | `200 {balance_sen}` |
 | `POST /charging_start.php` | (signed in) | `200 {balance_sen, charged_sen}` |
 | `GET /wallet_history.php` | (signed in) | `200 {transactions}`, newest first, up to 30 |
+| `GET /favourites.php` | (signed in) | `200 {stations}`, newest favourite first |
+| `POST /favourites.php` | `{station_id, favourite}` (signed in) | `200 {stations}` |
+| `POST /account_password.php` | `{current_password, new_password}` (signed in) | `204`, signs out other devices |
+| `POST /account_delete.php` | `{password}` (signed in) | `204`, deletes everything for the account |
 
 `user` is `{id, name, email}`. Amounts are integers in sen (RM1.00 = 100).
 A transaction is `{id, kind, amount_sen, balance_after_sen, created_at}`:
@@ -118,3 +122,9 @@ Rules:
   balance above RM10,000, give `422`.
 - `charging_start.php` charges the RM5.00 unlock fee on the server. Too low a
   balance gives `402`. Each change is recorded in `wallet_transactions`.
+- Favourites take an active station id; an unknown one gives `404`.
+  Saving twice or removing one that is not saved is not an error.
+- Changing the password needs the current one (`403` when wrong) and a new,
+  different one that follows the password rules. Other sessions end.
+- Deleting the account needs the password (`403` when wrong) and removes the
+  account's tokens, wallet, history and favourites. It cannot be undone.

@@ -5,6 +5,7 @@ import 'charging_service.dart';
 import 'grid_service.dart';
 import 'station_api.dart';
 import 'directions_service.dart';
+import 'favourites_service.dart';
 import 'location_service.dart';
 import 'vehicle_service.dart';
 import 'wallet_service.dart';
@@ -22,6 +23,7 @@ class AppServices {
     required this.location,
     required this.directions,
     required this.walletFor,
+    required this.favouritesFor,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -45,6 +47,11 @@ class AppServices {
         token: auth.token!,
         onSessionExpired: auth.sessionExpired,
       ),
+      favouritesFor: (auth) => ApiFavouritesService(
+        api: accounts,
+        token: auth.token!,
+        onSessionExpired: auth.sessionExpired,
+      ),
     );
   }
 
@@ -59,5 +66,8 @@ class AppServices {
 
   /// The wallet for the signed-in account in [auth].
   final WalletService Function(AuthController auth) walletFor;
+
+  /// The favourite stations of the signed-in account in [auth].
+  final FavouritesService Function(AuthController auth) favouritesFor;
   final DateTime Function() clock;
 }

@@ -81,6 +81,32 @@ class AuthController extends ChangeNotifier {
     await _forget();
   }
 
+  /// Sets a new password. Other devices are signed out; this one stays
+  /// signed in. Throws [AccountApiException] with a message to show.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _api.changePassword(
+    _requireToken(),
+    currentPassword: currentPassword,
+    newPassword: newPassword,
+  );
+
+  /// Deletes the account on the server, then signs out here. Throws
+  /// [AccountApiException] with a message to show; nothing changes then.
+  Future<void> deleteAccount({required String password}) async {
+    await _api.deleteAccount(_requireToken(), password: password);
+    await _forget();
+  }
+
+  String _requireToken() {
+    final token = _token;
+    if (token == null) {
+      throw const AccountApiException('Sign in to continue.', statusCode: 401);
+    }
+    return token;
+  }
+
   /// Called when the server rejects the token, for example after it expires.
   Future<void> sessionExpired() => _forget();
 

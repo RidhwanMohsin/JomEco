@@ -27,7 +27,7 @@ void main() {
       await settle(tester);
 
       // Home, then its two dialogs.
-      await scrollTo(tester, find.text('Grid Info'), HomeScreen);
+      await scrollTo(tester, find.text('Charge'), HomeScreen);
       await tester.tap(find.text('Charge'));
       await settle(tester);
       expect(find.textContaining('Balance too low'), findsOneWidget);
@@ -43,6 +43,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Got it'));
       await settle(tester);
+      await scrollTo(tester, find.text('Find stations'), HomeScreen);
 
       // Map, with the no-match and Air Quality cards.
       await openTab(tester, 'Map');
@@ -55,12 +56,24 @@ void main() {
       await tester.tap(find.text('EV Chargers'));
       await tester.enterText(find.byType(TextField), 'Mersing');
       await settle(tester);
+      // Saved filter with nothing saved, then off again.
+      await tester.ensureVisible(find.byKey(const ValueKey('filter-type2')));
+      await settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('filter-saved')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('filter-saved')));
+      await settle(tester);
+      expect(find.byKey(const Key('no-filter-match')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filter-saved')));
+      await settle(tester);
       // Pan the marker out from under the controls, as a user would.
       await tester.dragFrom(const Offset(160, 420), const Offset(0, 160));
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('station-marker-2')));
       await settle(tester);
       expect(find.text('Max power'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('save-station')));
+      await settle(tester);
       // Distance with location blocked shows the settings prompt.
       await tester.ensureVisible(find.byKey(const Key('metric-distance')));
       await settle(tester);
@@ -97,6 +110,26 @@ void main() {
       await settle(tester);
       await scrollTo(tester, find.text('Charging unlock fee'), WalletScreen);
       await scrollTo(tester, find.text('Type 2'), WalletScreen);
+
+      // Account pages.
+      await scrollTo(tester, find.text('Change password'), WalletScreen);
+      await tester.tap(find.text('Change password'));
+      await settle(tester);
+      await tester.ensureVisible(find.byType(FilledButton));
+      await settle(tester);
+      await tester.pageBack();
+      await settle(tester);
+      await scrollTo(tester, find.text('Delete account'), WalletScreen);
+      await tester.tap(find.text('Delete account'));
+      await settle(tester);
+      await tester.ensureVisible(find.text('Keep my account'));
+      await settle(tester);
+      await tester.tap(find.text('Keep my account'));
+      await settle(tester);
+
+      // Home with a saved station.
+      await openTab(tester, 'Home');
+      await scrollTo(tester, find.text('Mersing Harbour Centre'), HomeScreen);
     });
   }
 }

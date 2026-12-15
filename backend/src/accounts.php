@@ -306,3 +306,60 @@ function jomcharge_wallet_history(mysqli $db, int $userId): array
     $rows = $find->get_result()->fetch_all(MYSQLI_ASSOC);
     return array_map('jomcharge_public_transaction', $rows);
 }
+
+/** Checks [$password] against [$userId]'s hash; 403 when it is wrong. */
+function jomcharge_confirm_password(mysqli $db, int $userId, mixed $password): void
+{
+    $find = $db->prepare('SELECT password_hash FROM users WHERE id = ?');
+    $find->bind_param('i', $userId);
+    $find->execute();
+    $row = $find->get_result()->fetch_assoc();
+    if (!is_string($password) || $row === null || !password_verify($password, $row['password_hash'])) {
+        throw new ApiError(403, 'Your current password is incorrect.');
+    }
+}
+
+/**
+ * Sets a new password after checking the current one, and signs out every
+ * other device. The token in [$keepTokenHash] stays valid.
+ */
+function jomcharge_change_password(
+    mysqli $db,
+    int $userId,
+    mixed $currentPassword,
+    mixed $newPassword,
+    string $keepTokenHash
+): void {
+    $new = jomcharge_check_new_password($newPassword);
+    jomcharge_confirm_password($db, $userId, $currentPassword);
+    if ($new === $currentPassword) {
+        throw new ApiError(422, 'Choose a password different from your current one.');
+    }
+
+    $hash = password_hash($new, PASSWORD_DEFAULT);
+    $db->begin_transaction();
+    try {
+        $update = $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+        $update->bind_param('si', $hash, $userId);
+        $update->execute();
+        $others = $db->prepare('DELETE FROM auth_tokens WHERE user_id = ? AND token_hash <> ?');
+        $others->bind_param('is', $userId, $keepTokenHash);
+        $others->execute();
+        $db->commit();
+    } catch (Throwable $error) {
+        $db->rollback();
+        throw $error;
+    }
+}
+
+/**
+ * Deletes the account after checking the password. The database removes
+ * its tokens, wallet, history and favourites (ON DELETE CASCADE).
+ */
+function jomcharge_delete_account(mysqli $db, int $userId, mixed $password): void
+{
+    jomcharge_confirm_password($db, $userId, $password);
+    $delete = $db->prepare('DELETE FROM users WHERE id = ?');
+    $delete->bind_param('i', $userId);
+    $delete->execute();
+}

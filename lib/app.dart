@@ -7,6 +7,7 @@ import 'screens/home_shell.dart';
 import 'services/account_api.dart';
 import 'services/app_services.dart';
 import 'state/auth_controller.dart';
+import 'state/favourites_controller.dart';
 import 'state/location_controller.dart';
 import 'state/wallet_controller.dart';
 import 'theme/app_theme.dart';
@@ -39,8 +40,9 @@ class JomChargeApp extends StatelessWidget {
           theme: AppTheme.dark(),
           darkTheme: AppTheme.dark(),
           themeMode: ThemeMode.dark,
-          // Above the navigator, so dialogs and sheets can reach the wallet.
-          builder: (context, navigator) => _WalletScope(child: navigator!),
+          // Above the navigator, so dialogs and sheets can reach the wallet
+          // and favourites.
+          builder: (context, navigator) => _AccountScope(child: navigator!),
           home: const AuthGate(),
         ),
       ),
@@ -65,31 +67,33 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-/// Gives the signed-in account its own wallet. Another account gets a new
-/// wallet, so no balance leaks between users on one phone.
-class _WalletScope extends StatefulWidget {
-  const _WalletScope({required this.child});
+/// Gives the signed-in account its own wallet and favourites. Another
+/// account gets new ones, so nothing leaks between users on one phone.
+class _AccountScope extends StatefulWidget {
+  const _AccountScope({required this.child});
 
   final Widget child;
 
   @override
-  State<_WalletScope> createState() => _WalletScopeState();
+  State<_AccountScope> createState() => _AccountScopeState();
 }
 
-class _WalletScopeState extends State<_WalletScope> {
+class _AccountScopeState extends State<_AccountScope> {
   WalletController? _wallet;
+  FavouritesController? _favourites;
   int? _userId;
 
   @override
   void dispose() {
     _wallet?.dispose();
+    _favourites?.dispose();
     super.dispose();
   }
 
-  void _retire(WalletController? wallet) {
+  void _retire(ChangeNotifier? controller) {
     // Dispose after this frame, once nothing listens to it any more.
-    if (wallet != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => wallet.dispose());
+    if (controller != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     }
   }
 
@@ -100,17 +104,25 @@ class _WalletScopeState extends State<_WalletScope> {
 
     if (userId != _userId) {
       _retire(_wallet);
+      _retire(_favourites);
       _userId = userId;
+      final services = context.read<AppServices>();
       _wallet = userId == null
           ? null
-          : (WalletController(context.read<AppServices>().walletFor(auth))
-              ..load());
+          : (WalletController(services.walletFor(auth))..load());
+      _favourites = userId == null
+          ? null
+          : (FavouritesController(services.favouritesFor(auth))..load());
     }
 
     final wallet = _wallet;
-    if (wallet == null) return widget.child;
-    return ChangeNotifierProvider<WalletController>.value(
-      value: wallet,
+    final favourites = _favourites;
+    if (wallet == null || favourites == null) return widget.child;
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<WalletController>.value(value: wallet),
+        ChangeNotifierProvider<FavouritesController>.value(value: favourites),
+      ],
       child: widget.child,
     );
   }
