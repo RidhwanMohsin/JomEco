@@ -4,6 +4,7 @@ import 'air_quality_service.dart';
 import 'charging_service.dart';
 import 'grid_service.dart';
 import 'station_api.dart';
+import 'station_report_service.dart';
 import 'directions_service.dart';
 import 'favourites_service.dart';
 import 'location_service.dart';
@@ -24,6 +25,7 @@ class AppServices {
     required this.directions,
     required this.walletFor,
     required this.favouritesFor,
+    required this.reportsFor,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -52,6 +54,11 @@ class AppServices {
         token: auth.token!,
         onSessionExpired: auth.sessionExpired,
       ),
+      reportsFor: (auth) => ApiStationReportService(
+        api: accounts,
+        token: auth.token!,
+        onSessionExpired: auth.sessionExpired,
+      ),
     );
   }
 
@@ -69,5 +76,8 @@ class AppServices {
 
   /// The favourite stations of the signed-in account in [auth].
   final FavouritesService Function(AuthController auth) favouritesFor;
+
+  /// Sends driver reports as the signed-in account in [auth].
+  final StationReportService Function(AuthController auth) reportsFor;
   final DateTime Function() clock;
 }

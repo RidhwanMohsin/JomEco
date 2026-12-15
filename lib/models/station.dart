@@ -1,3 +1,5 @@
+import 'driver_reports.dart';
+
 /// One connector type at a station, from Open Charge Map via our API.
 class StationConnector {
   const StationConnector({
@@ -56,6 +58,7 @@ class Station {
     this.maxPowerKw,
     this.connectors = const [],
     this.statusUpdatedAt,
+    this.driverReports = DriverReports.none,
   });
 
   static const String defaultName = 'Stesen EV';
@@ -86,6 +89,9 @@ class Station {
 
   /// When Open Charge Map last confirmed the status.
   final DateTime? statusUpdatedAt;
+
+  /// What JomCharge drivers reported recently.
+  final DriverReports driverReports;
 
   /// The address as one line, skipping parts that repeat or are missing.
   String? get address {
@@ -189,6 +195,7 @@ class Station {
                 .toList(growable: false)
           : const [],
       statusUpdatedAt: _date(item['status_updated_at']),
+      driverReports: DriverReports.tryParse(item['driver_reports']),
     );
   }
 

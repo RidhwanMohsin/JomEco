@@ -78,3 +78,38 @@ function jomcharge_iso_utc(mixed $value): ?string
     $date = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
     return $date === false ? null : $date->format('Y-m-d\TH:i:s\Z');
 }
+
+/** How far back driver reports count. */
+const JOMCHARGE_REPORT_DAYS = 30;
+
+/**
+ * Sums driver reports per station. Rows are oldest first and hold
+ * station_id, outcome and reported_unix; the newest one sets "last".
+ *
+ * @param list<array<string, mixed>> $rows
+ * @return array<int, array<string, mixed>> Summaries by station id.
+ */
+function jomcharge_summarise_reports(array $rows): array
+{
+    $summaries = [];
+    foreach ($rows as $row) {
+        $outcome = $row['outcome'] ?? null;
+        if ($outcome !== 'working' && $outcome !== 'not_working') {
+            continue;
+        }
+        $id = (int) $row['station_id'];
+        $summary = $summaries[$id] ?? jomcharge_empty_reports();
+        $summary[$outcome]++;
+        $summary['last_outcome'] = $outcome;
+        $unix = $row['reported_unix'] ?? null;
+        $summary['last_reported_at'] = $unix === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int) $unix);
+        $summaries[$id] = $summary;
+    }
+    return $summaries;
+}
+
+/** @return array<string, mixed> */
+function jomcharge_empty_reports(): array
+{
+    return ['working' => 0, 'not_working' => 0, 'last_outcome' => null, 'last_reported_at' => null];
+}

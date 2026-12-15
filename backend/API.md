@@ -30,6 +30,7 @@ entered stations are always shown.
 | `connectors` | array | See below. Empty when unknown. Sorted by power, highest first. |
 | `status_updated_at` | string \| null | ISO 8601 UTC, when Open Charge Map last updated the status. |
 | `last_synced_at` | string \| null | ISO 8601 UTC, when the sync last saw the station. `null` for manual stations. |
+| `driver_reports` | object | Drivers' reports from the last 30 days: `{working, not_working, last_outcome, last_reported_at}`. Counts are integers; `last_outcome` is `working`, `not_working` or `null`; `last_reported_at` is ISO 8601 UTC or `null`. Never says who reported. |
 
 ### Connector object
 
@@ -70,7 +71,8 @@ error log, never to the client.
       {"type": "CCS (Type 2)", "current_type": "DC", "power_kw": 40.0, "quantity": 1, "status": "Operational"}
     ],
     "status_updated_at": "2026-01-19T03:51:00Z",
-    "last_synced_at": "2026-12-14T14:49:42Z"
+    "last_synced_at": "2026-12-14T14:49:42Z",
+    "driver_reports": {"working": 2, "not_working": 0, "last_outcome": "working", "last_reported_at": "2026-12-13T09:20:00Z"}
   }
 ]
 ```
@@ -102,6 +104,7 @@ Wallet money is **sample money**: no real payment takes place.
 | `GET /favourites.php` | (signed in) | `200 {stations}`, newest favourite first |
 | `POST /favourites.php` | `{station_id, favourite}` (signed in) | `200 {stations}` |
 | `POST /account_password.php` | `{current_password, new_password}` (signed in) | `204`, signs out other devices |
+| `POST /station_report.php` | `{station_id, outcome}` (signed in) | `200 {driver_reports}` |
 | `POST /account_delete.php` | `{password}` (signed in) | `204`, deletes everything for the account |
 
 `user` is `{id, name, email}`. Amounts are integers in sen (RM1.00 = 100).
@@ -126,5 +129,7 @@ Rules:
   Saving twice or removing one that is not saved is not an error.
 - Changing the password needs the current one (`403` when wrong) and a new,
   different one that follows the password rules. Other sessions end.
+- A station report's `outcome` is `working` or `not_working`. Each driver
+  has one report per station; a new one replaces it. Unknown station: `404`.
 - Deleting the account needs the password (`403` when wrong) and removes the
   account's tokens, wallet, history and favourites. It cannot be undone.

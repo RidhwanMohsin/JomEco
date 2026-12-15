@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:jomcharge/app.dart';
 import 'package:jomcharge/screens/home_shell.dart';
 import 'package:jomcharge/services/favourites_service.dart';
+import 'package:jomcharge/services/station_report_service.dart';
 import 'package:jomcharge/services/account_api.dart';
 import 'package:jomcharge/services/air_quality_service.dart';
 import 'package:jomcharge/services/app_services.dart';
@@ -88,6 +89,12 @@ class FakeAccountServer {
 
   /// When true, saving or removing a favourite fails with a server error.
   bool failFavourites = false;
+
+  /// Driver reports by (user id, station id).
+  final Map<(int, int), String> reports = {};
+
+  /// When true, sending a driver report fails with a server error.
+  bool failReports = false;
 
   /// Stations the favourites endpoint can return, by id.
   final Map<int, Object?> _stationsById = {
@@ -187,6 +194,25 @@ class FakeAccountServer {
       for (final id in favourites[user.id] ?? const <int>[]) _stationsById[id],
     ];
     switch (file) {
+      case 'station_report.php':
+        if (failReports) return error(500, 'Something went wrong.');
+        final id = body['station_id'] as int;
+        if (!_stationsById.containsKey(id)) {
+          return error(404, 'That station is no longer listed.');
+        }
+        reports[(user.id, id)] = body['outcome'] as String;
+        final outcomes = [
+          for (final entry in reports.entries)
+            if (entry.key.$2 == id) entry.value,
+        ];
+        return json(200, {
+          'driver_reports': {
+            'working': outcomes.where((o) => o == 'working').length,
+            'not_working': outcomes.where((o) => o == 'not_working').length,
+            'last_outcome': body['outcome'],
+            'last_reported_at': '2026-12-15T06:00:00Z',
+          },
+        });
       case 'favourites.php':
         if (request.method == 'POST') {
           if (failFavourites) return error(500, 'Something went wrong.');
@@ -356,6 +382,11 @@ AppServices testServices(
       onSessionExpired: auth.sessionExpired,
     ),
     favouritesFor: (auth) => ApiFavouritesService(
+      api: accountApi,
+      token: auth.token!,
+      onSessionExpired: auth.sessionExpired,
+    ),
+    reportsFor: (auth) => ApiStationReportService(
       api: accountApi,
       token: auth.token!,
       onSessionExpired: auth.sessionExpired,

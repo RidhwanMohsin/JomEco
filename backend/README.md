@@ -52,6 +52,9 @@ does not change passwords; re-running `configure_database_users.ps1` does.
 - `003_favourites_account.sql`: adds `favourite_stations`. Apply `grants.sql`
   again afterwards; it also lets the API change passwords and delete an
   account at the user's request.
+- `004_station_reports.sql`: adds `station_reports` for drivers' "Charged
+  fine" / "Not working" reports. Apply `grants.sql` again afterwards. Until
+  then stations load without reports.
 
 Very old installs created `stations` by hand and also need:
 

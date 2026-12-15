@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/driver_reports.dart';
 import '../models/station.dart';
 import '../services/app_services.dart';
 import '../services/directions_service.dart';
 import '../services/location_service.dart';
+import '../state/auth_controller.dart';
 import '../state/favourites_controller.dart';
 import '../state/location_controller.dart';
 import '../theme/app_theme.dart';
@@ -68,6 +70,33 @@ class _StationSheetState extends State<StationSheet> {
   bool _opening = false;
   String? _directionsError;
   String? _saveError;
+
+  late DriverReports _reports = widget.station.driverReports;
+  ReportOutcome? _myReport;
+  ReportOutcome? _sendingReport;
+  String? _reportError;
+
+  Future<void> _report(ReportOutcome outcome) async {
+    final services = context.read<AppServices>();
+    final auth = context.read<AuthController>();
+    setState(() {
+      _sendingReport = outcome;
+      _reportError = null;
+    });
+    try {
+      final reports = await services.reportsFor(auth).report(_station, outcome);
+      if (!mounted) return;
+      setState(() {
+        _reports = reports;
+        _myReport = outcome;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _reportError = "Couldn't send your report. Try again.");
+    } finally {
+      if (mounted) setState(() => _sendingReport = null);
+    }
+  }
 
   Future<void> _toggleSaved() async {
     final favourites = context.read<FavouritesController>();
@@ -210,6 +239,12 @@ class _StationSheetState extends State<StationSheet> {
                   label: station.status,
                   color: colorForStatus(station.status),
                 ),
+                if (_reports.lastOutcome == ReportOutcome.notWorking)
+                  const StatusBadge(
+                    key: Key('reported-not-working'),
+                    label: 'Drivers report a problem',
+                    color: AppColors.danger,
+                  ),
                 if (updated != null)
                   Text(
                     'Status checked ${formatAgo(updated, now)}',
@@ -266,6 +301,16 @@ class _StationSheetState extends State<StationSheet> {
               'Details from Open Charge Map. Live plug availability is not '
               'shown, so check at the station.',
               style: AppText.caption,
+            ),
+            const SizedBox(height: AppSpace.xl),
+            _DriverReportsSection(
+              reports: _reports,
+              now: now,
+              canReport: station.id != null,
+              myReport: _myReport,
+              sending: _sendingReport,
+              error: _reportError,
+              onReport: _report,
             ),
             const SizedBox(height: AppSpace.xl),
             SizedBox(
@@ -538,6 +583,133 @@ class _SaveButton extends StatelessWidget {
       ),
       icon: const Icon(Icons.favorite_border_rounded),
       selectedIcon: const Icon(Icons.favorite_rounded, color: AppColors.volt),
+    );
+  }
+}
+
+/// Headline and detail for [reports], for example "Last report: charged
+/// fine, 2 days ago" and "3 charged fine, 1 not working in the last 30 days."
+(String, String) describeReports(DriverReports reports, DateTime now) {
+  final last = reports.lastOutcome;
+  if (reports.total == 0 || last == null) {
+    return (
+      'No reports from drivers yet',
+      'Charged here in the last ${DriverReports.days} days? Tell other '
+          'drivers how it went.',
+    );
+  }
+  final at = reports.lastReportedAt;
+  final ago = at == null ? '' : ', ${formatAgo(at, now)}';
+  return (
+    'Last report: ${last.label.toLowerCase()}$ago',
+    '${reports.working} charged fine, ${reports.notWorking} not working in '
+        'the last ${DriverReports.days} days.',
+  );
+}
+
+class _DriverReportsSection extends StatelessWidget {
+  const _DriverReportsSection({
+    required this.reports,
+    required this.now,
+    required this.canReport,
+    required this.myReport,
+    required this.sending,
+    required this.error,
+    required this.onReport,
+  });
+
+  final DriverReports reports;
+  final DateTime now;
+  final bool canReport;
+  final ReportOutcome? myReport;
+  final ReportOutcome? sending;
+  final String? error;
+  final ValueChanged<ReportOutcome> onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final (headline, detail) = describeReports(reports, now);
+    final last = reports.lastOutcome;
+    final iconColor = last == null
+        ? AppColors.textMuted
+        : last == ReportOutcome.working
+        ? AppColors.volt
+        : AppColors.danger;
+
+    Widget button(ReportOutcome outcome, IconData icon) {
+      final chosen = myReport == outcome;
+      final busy = sending == outcome;
+      final child = busy
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : Icon(icon);
+      final onPressed = sending == null ? () => onReport(outcome) : null;
+      return chosen
+          ? FilledButton.icon(
+              key: ValueKey('report-${outcome.apiValue}'),
+              onPressed: onPressed,
+              icon: child,
+              label: Text(outcome.label),
+            )
+          : OutlinedButton.icon(
+              key: ValueKey('report-${outcome.apiValue}'),
+              onPressed: onPressed,
+              icon: child,
+              label: Text(outcome.label),
+            );
+    }
+
+    return Column(
+      key: const Key('driver-reports'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Driver reports', style: AppText.heading),
+        const SizedBox(height: AppSpace.s),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.forum_outlined, color: iconColor),
+            const SizedBox(width: AppSpace.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(headline, style: AppText.bodyStrong),
+                  const SizedBox(height: 2),
+                  Text(detail, style: AppText.label),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (canReport) ...[
+          const SizedBox(height: AppSpace.m),
+          Wrap(
+            spacing: AppSpace.s,
+            runSpacing: AppSpace.s,
+            children: [
+              button(ReportOutcome.working, Icons.check_circle_outline_rounded),
+              button(ReportOutcome.notWorking, Icons.report_outlined),
+            ],
+          ),
+          const SizedBox(height: AppSpace.s),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error ??
+                  (myReport != null
+                      ? 'Thanks. Other drivers can now see your report.'
+                      : 'Reports come from JomCharge drivers and are not '
+                            'checked. A new report replaces your last one.'),
+              style: error != null
+                  ? AppText.label.copyWith(color: AppColors.danger)
+                  : AppText.caption,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

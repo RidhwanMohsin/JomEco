@@ -235,5 +235,21 @@ check('blank setting is unset', jomcharge_env('JOMCHARGE_TEST_SETTING'), null);
 putenv('JOMCHARGE_TEST_SETTING');
 
 
+check('no reports summarise to nothing', jomcharge_summarise_reports([]), []);
+check('reports are counted per station, newest sets last', jomcharge_summarise_reports([
+    ['station_id' => 7, 'outcome' => 'working', 'reported_unix' => 1765000000],
+    ['station_id' => 9, 'outcome' => 'working', 'reported_unix' => 1765000100],
+    ['station_id' => 7, 'outcome' => 'not_working', 'reported_unix' => 1765778700],
+]), [
+    7 => ['working' => 1, 'not_working' => 1, 'last_outcome' => 'not_working', 'last_reported_at' => '2025-12-15T06:05:00Z'],
+    9 => ['working' => 1, 'not_working' => 0, 'last_outcome' => 'working', 'last_reported_at' => '2025-12-06T05:48:20Z'],
+]);
+check('unknown outcomes are ignored', jomcharge_summarise_reports([
+    ['station_id' => 7, 'outcome' => 'broken', 'reported_unix' => 1765000000],
+]), []);
+check('outcome accepted', jomcharge_check_outcome('not_working'), 'not_working');
+check('other outcome refused', api_error(fn () => jomcharge_check_outcome('maybe')), '422: Say whether charging worked.');
+
+
 echo "{$passes} passed, {$failures} failed\n";
 exit($failures === 0 ? 0 : 1);

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/app_user.dart';
+import '../models/driver_reports.dart';
 import '../models/station.dart';
 import '../models/wallet_transaction.dart';
 import 'station_api.dart';
@@ -151,6 +152,22 @@ class AccountApi {
       body: {'station_id': stationId, 'favourite': favourite},
     ),
   );
+
+  /// Records whether charging worked at [stationId] and returns the
+  /// station's updated report counts. Replaces this account's last report.
+  Future<DriverReports> reportStation(
+    String token,
+    int stationId,
+    ReportOutcome outcome,
+  ) async {
+    final body = await _send(
+      'POST',
+      'station_report.php',
+      token: token,
+      body: {'station_id': stationId, 'outcome': outcome.apiValue},
+    );
+    return DriverReports.tryParse(body['driver_reports']);
+  }
 
   List<Station> _stations(Map<String, dynamic> body) {
     try {

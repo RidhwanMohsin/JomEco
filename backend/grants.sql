@@ -53,3 +53,8 @@ GRANT SELECT, INSERT, DELETE ON jomcharge_db.login_attempts TO 'jomcharge_api'@'
 -- and favourites with it.
 GRANT UPDATE (password_hash), DELETE ON jomcharge_db.users TO 'jomcharge_api'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE ON jomcharge_db.favourite_stations TO 'jomcharge_api'@'127.0.0.1';
+
+-- Migration 004. Drivers' "Charged fine" / "Not working" reports. Reading
+-- them is public through get_stations.php (counts only, never who).
+GRANT SELECT, INSERT, UPDATE (outcome, created_at)
+  ON jomcharge_db.station_reports TO 'jomcharge_api'@'127.0.0.1';

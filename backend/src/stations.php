@@ -53,11 +53,15 @@ function jomcharge_load_stations(mysqli $db, ?int $favouritesOf = null): array
         $connectorsByStation[(int) $row['station_id']][] = $row;
     }
 
+    $reports = jomcharge_report_summaries($db);
     return array_map(
-        static fn (array $row): array => jomcharge_present_station(
-            $row,
-            $connectorsByStation[(int) $row['id']] ?? []
-        ),
+        static fn (array $row): array => [
+            ...jomcharge_present_station(
+                $row,
+                $connectorsByStation[(int) $row['id']] ?? []
+            ),
+            'driver_reports' => $reports[(int) $row['id']] ?? jomcharge_empty_reports(),
+        ],
         $rows
     );
 }
@@ -90,4 +94,79 @@ function jomcharge_set_favourite(mysqli $db, int $userId, int $stationId, bool $
     $insert = $db->prepare('INSERT IGNORE INTO favourite_stations (user_id, station_id) VALUES (?, ?)');
     $insert->bind_param('ii', $userId, $stationId);
     $insert->execute();
+}
+
+/**
+ * Driver report summaries from the last JOMCHARGE_REPORT_DAYS days, by
+ * station id (all stations, or just [$stationId]). Empty when the reports
+ * table is not set up yet (migration 004 and its grant), so stations still
+ * load.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function jomcharge_report_summaries(mysqli $db, ?int $stationId = null): array
+{
+    $where = $stationId === null ? '' : 'AND station_id = ?';
+    try {
+        $query = $db->prepare(
+            "SELECT station_id, outcome, UNIX_TIMESTAMP(created_at) AS reported_unix
+             FROM station_reports
+             WHERE created_at >= NOW() - INTERVAL " . JOMCHARGE_REPORT_DAYS . " DAY {$where}
+             ORDER BY created_at, station_id"
+        );
+        if ($stationId !== null) {
+            $query->bind_param('i', $stationId);
+        }
+        $query->execute();
+        return jomcharge_summarise_reports($query->get_result()->fetch_all(MYSQLI_ASSOC));
+    } catch (mysqli_sql_exception $error) {
+        // 1146: no such table. 1142: no grant on it yet. Both mean the
+        // migration has not been applied.
+        if (in_array($error->getCode(), [1142, 1146], true)) {
+            return [];
+        }
+        throw $error;
+    }
+}
+
+/** A report outcome from the request body, or a 422. */
+function jomcharge_check_outcome(mixed $value): string
+{
+    if ($value !== 'working' && $value !== 'not_working') {
+        throw new ApiError(422, 'Say whether charging worked.');
+    }
+    return $value;
+}
+
+/**
+ * Records [$userId]'s report for an active station, replacing their earlier
+ * one, and returns the station's updated summary.
+ *
+ * @return array<string, mixed>
+ */
+function jomcharge_report_station(mysqli $db, int $userId, int $stationId, string $outcome): array
+{
+    $exists = $db->prepare('SELECT 1 FROM stations WHERE id = ? AND is_active = 1');
+    $exists->bind_param('i', $stationId);
+    $exists->execute();
+    if ($exists->get_result()->fetch_row() === null) {
+        throw new ApiError(404, 'That station is no longer listed.');
+    }
+    // Update first, insert only when there is no earlier report. (INSERT ...
+    // ON DUPLICATE KEY UPDATE would need UPDATE on the key columns too.)
+    $update = $db->prepare(
+        'UPDATE station_reports SET outcome = ?, created_at = CURRENT_TIMESTAMP
+         WHERE user_id = ? AND station_id = ?'
+    );
+    $update->bind_param('sii', $outcome, $userId, $stationId);
+    $update->execute();
+    if ($update->affected_rows === 0) {
+        // IGNORE: a report saved in the same second already holds this value.
+        $insert = $db->prepare(
+            'INSERT IGNORE INTO station_reports (user_id, station_id, outcome) VALUES (?, ?, ?)'
+        );
+        $insert->bind_param('iis', $userId, $stationId, $outcome);
+        $insert->execute();
+    }
+    return jomcharge_report_summaries($db, $stationId)[$stationId] ?? jomcharge_empty_reports();
 }

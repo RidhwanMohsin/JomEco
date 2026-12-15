@@ -74,6 +74,14 @@ void main() {
       expect(find.text('Max power'), findsOneWidget);
       await tester.tap(find.byKey(const Key('save-station')));
       await settle(tester);
+      // Driver report, which adds the problem badge at the top.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('report-not_working')),
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('report-not_working')));
+      await settle(tester);
+      expect(find.byKey(const Key('reported-not-working')), findsOneWidget);
       // Distance with location blocked shows the settings prompt.
       await tester.ensureVisible(find.byKey(const Key('metric-distance')));
       await settle(tester);
