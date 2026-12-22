@@ -35,9 +35,9 @@ class LocationException implements Exception {
     LocationProblem.serviceOff =>
       'Location is off. Turn it on in your phone settings to see distances.',
     LocationProblem.denied =>
-      'JomCharge needs your location to show how far stations are.',
+      'JomEco needs your location to show how far stations are.',
     LocationProblem.deniedForever =>
-      'Location is blocked for JomCharge. Allow it in app settings to see '
+      'Location is blocked for JomEco. Allow it in app settings to see '
           'distances.',
     LocationProblem.unavailable =>
       "Couldn't find your location. Try again in a moment.",

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// The JomCharge mark: a glowing volt circle with a bolt.
+/// The JomEco mark: a glowing volt circle with a bolt.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 56});
 
@@ -11,7 +11,7 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'JomCharge',
+      label: 'JomEco',
       image: true,
       child: Container(
         width: size,

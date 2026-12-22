@@ -218,7 +218,7 @@ function jomcharge_fetch_pois(string $url): array
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT => 60,
         CURLOPT_HTTPHEADER => ['Accept: application/json'],
-        CURLOPT_USERAGENT => 'JomChargeStationSync/1.0',
+        CURLOPT_USERAGENT => 'JomEcoStationSync/1.0',
     ]);
 
     $response = curl_exec($curl);

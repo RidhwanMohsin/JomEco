@@ -1,4 +1,4 @@
-# JomCharge backend
+# JomEco backend
 
 The API response is documented in [API.md](API.md).
 
@@ -107,6 +107,11 @@ The API server serves only the `public` folder on `localhost:8080`, keeping
 sync and setup scripts private. Keep its terminal open while using the Android
 emulator. The app reaches the host through
 `http://10.0.2.2:8080/get_stations.php`.
+
+If the account API cannot be reached at launch, choose **Browse map as guest**
+to open the map without removing the saved sign-in. Guest mode does not enable
+wallet or account actions, and station data still requires the API; start the
+local server above and use **Retry** to load it.
 
 The API sends no CORS header by default; the Android and iOS apps do not
 need one. To call it from a browser (for example a Flutter web build), set

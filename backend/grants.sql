@@ -1,4 +1,4 @@
--- Least-privilege grants for the JomCharge database accounts.
+-- Least-privilege grants for the JomEco database accounts.
 -- Applied by configure_database_users.ps1 after it creates the accounts.
 -- Re-run it alone as root after a migration; it does not change passwords.
 

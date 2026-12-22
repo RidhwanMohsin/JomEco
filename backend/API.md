@@ -1,4 +1,4 @@
-# JomCharge API
+# JomEco API
 
 ## `GET /get_stations.php`
 
@@ -110,7 +110,7 @@ Wallet money is **sample money**: no real payment takes place.
 `user` is `{id, name, email, is_admin}`. Amounts are integers in sen (RM1.00 = 100).
 ### Admin
 
-Admin endpoints answer `403 "Only JomCharge admins can do this."` to anyone
+Admin endpoints answer `403 "Only JomEco admins can do this."` to anyone
 whose account is not marked `is_admin` (set by hand in the database; the
 API can read the flag but never change it).
 

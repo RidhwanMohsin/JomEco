@@ -400,7 +400,7 @@ void main() {
 
     expect(find.text('No chargers near you'), findsOneWidget);
     expect(
-      find.textContaining('JomCharge lists stations in Johor'),
+      find.textContaining('JomEco lists stations in Johor'),
       findsOneWidget,
     );
   });

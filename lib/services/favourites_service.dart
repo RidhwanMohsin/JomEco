@@ -11,7 +11,7 @@ abstract interface class FavouritesService {
   Future<List<Station>> set(Station station, {required bool favourite});
 }
 
-/// Favourites kept on the JomCharge server, so they follow the account to
+/// Favourites kept on the JomEco server, so they follow the account to
 /// another phone.
 class ApiFavouritesService implements FavouritesService {
   ApiFavouritesService({

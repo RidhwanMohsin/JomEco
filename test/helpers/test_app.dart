@@ -53,9 +53,11 @@ class FakeBackend {
 
   final List<http.Response> _responses;
   int requests = 0;
+  bool offline = false;
 
   StationApi get api => StationApi(
     client: MockClient((_) async {
+      if (offline) throw http.ClientException('offline');
       final index = requests < _responses.length
           ? requests
           : _responses.length - 1;
@@ -70,7 +72,7 @@ const testEmail = 'aina@example.com';
 const testPassword = 'charge-123';
 const testToken = 'test-token-aina-0000000000000000000000';
 
-/// An in-memory JomCharge account server that answers like the PHP one.
+/// An in-memory JomEco account server that answers like the PHP one.
 /// No real network.
 class FakeAccountServer {
   FakeAccountServer() {
@@ -205,7 +207,7 @@ class FakeAccountServer {
       case 'admin_station_status.php':
       case 'admin_report_delete.php':
         if (!user.isAdmin) {
-          return error(403, 'Only JomCharge admins can do this.');
+          return error(403, 'Only JomEco admins can do this.');
         }
         return _admin(file, body, json, error);
       case 'station_report.php':
@@ -525,7 +527,7 @@ Future<AuthController> pumpAppWithToken(
     api: services.accountApi,
     tokens: MemoryTokenStore(token),
   );
-  await tester.pumpWidget(JomChargeApp(services: services, auth: auth));
+  await tester.pumpWidget(JomEcoApp(services: services, auth: auth));
   await auth.restore();
   await settle(tester);
   return auth;

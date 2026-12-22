@@ -55,7 +55,7 @@ class _WalletScreenState extends State<WalletScreen> {
           AppSpace.xxxl,
         ),
         children: [
-          const Text('JomCharge Wallet', style: AppText.title),
+          const Text('JomEco Wallet', style: AppText.title),
           const SizedBox(height: AppSpace.xl),
           const _BalanceCard(),
           const SizedBox(height: AppSpace.xxxl),
@@ -272,7 +272,7 @@ class _AccountCard extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Sign out of JomCharge?'),
+        title: const Text('Sign out of JomEco?'),
         content: const Text(
           'Your wallet stays with your account. Sign in again to use it.',
         ),

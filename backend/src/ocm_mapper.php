@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /*
- * Maps Open Charge Map POI records to JomCharge station rows.
+ * Maps Open Charge Map POI records to JomEco station rows.
  * Pure functions: no database or network access, so they can be tested.
  */
 

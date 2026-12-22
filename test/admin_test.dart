@@ -195,6 +195,6 @@ void main() {
     server.revokeAdmin(testEmail);
     await tester.tap(find.byTooltip('Refresh'));
     await settle(tester);
-    expect(find.text('Only JomCharge admins can do this.'), findsOneWidget);
+    expect(find.text('Only JomEco admins can do this.'), findsOneWidget);
   });
 }

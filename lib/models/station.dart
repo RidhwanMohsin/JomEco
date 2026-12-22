@@ -90,7 +90,7 @@ class Station {
   /// When Open Charge Map last confirmed the status.
   final DateTime? statusUpdatedAt;
 
-  /// What JomCharge drivers reported recently.
+  /// What JomEco drivers reported recently.
   final DriverReports driverReports;
 
   /// The address as one line, skipping parts that repeat or are missing.

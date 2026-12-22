@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$logDirectory = Join-Path $env:LOCALAPPDATA 'JomCharge'
+$logDirectory = Join-Path $env:LOCALAPPDATA 'JomEco'
 $logPath = Join-Path $logDirectory 'station-sync.log'
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 

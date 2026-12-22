@@ -24,7 +24,7 @@ abstract interface class WalletService implements DataSource {
   Future<List<WalletTransaction>> loadHistory();
 }
 
-/// Per-account wallet on the JomCharge server. The money is sample money:
+/// Per-account wallet on the JomEco server. The money is sample money:
 /// no real payment is taken.
 class ApiWalletService implements WalletService {
   ApiWalletService({

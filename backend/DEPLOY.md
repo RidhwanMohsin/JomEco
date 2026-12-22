@@ -1,4 +1,4 @@
-# Putting the JomCharge backend online
+# Putting the JomEco backend online
 
 A checklist for moving the API from your laptop (XAMPP) to a hosted server,
 so the app works on real phones anywhere. Wallet money stays sample money.

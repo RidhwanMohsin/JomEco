@@ -187,7 +187,9 @@ class _StationSheetState extends State<StationSheet> {
     final power = station.bestPowerKw;
     final connectorCount = station.totalConnectors;
     final updated = station.statusUpdatedAt;
-    final isAdmin = context.watch<AuthController>().user?.isAdmin ?? false;
+    final auth = context.watch<AuthController>();
+    final isSignedIn = auth.status == AuthStatus.signedIn;
+    final isAdmin = auth.user?.isAdmin ?? false;
 
     final metrics = [
       _Metric(
@@ -335,7 +337,7 @@ class _StationSheetState extends State<StationSheet> {
             _DriverReportsSection(
               reports: _reports,
               now: now,
-              canReport: station.id != null,
+              canReport: isSignedIn && station.id != null,
               myReport: _myReport,
               sending: _sendingReport,
               error: _reportError,
@@ -607,6 +609,9 @@ class _SaveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.watch<AuthController>().status != AuthStatus.signedIn) {
+      return const SizedBox.shrink();
+    }
     final favourites = context.watch<FavouritesController>();
     if (!favourites.canSave(station)) return const SizedBox.shrink();
     final saved = favourites.isFavourite(station);
@@ -739,7 +744,7 @@ class _DriverReportsSection extends StatelessWidget {
               error ??
                   (myReport != null
                       ? 'Thanks. Other drivers can now see your report.'
-                      : 'Reports come from JomCharge drivers and are not '
+                      : 'Reports come from JomEco drivers and are not '
                             'checked. A new report replaces your last one.'),
               style: error != null
                   ? AppText.label.copyWith(color: AppColors.danger)

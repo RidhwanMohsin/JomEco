@@ -28,7 +28,7 @@ class AccountApiException implements Exception {
 }
 
 const String networkErrorMessage =
-    "Couldn't reach JomCharge. Check your connection and try again.";
+    "Couldn't reach JomEco. Check your connection and try again.";
 
 /// A signed-in session: the token to send and who it belongs to.
 class Session {
@@ -38,7 +38,7 @@ class Session {
   final AppUser user;
 }
 
-/// Talks to the JomCharge account and wallet endpoints.
+/// Talks to the JomEco account and wallet endpoints.
 class AccountApi {
   AccountApi({http.Client? client, Uri? baseEndpoint})
     : _client = client ?? http.Client(),

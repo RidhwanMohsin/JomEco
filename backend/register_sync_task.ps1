@@ -3,7 +3,7 @@
 #
 #   .\backend\register_sync_task.ps1            # daily at 03:30
 #   .\backend\register_sync_task.ps1 -At 05:00
-#   Unregister-ScheduledTask -TaskName 'JomCharge station sync'   # to remove
+#   Unregister-ScheduledTask -TaskName 'JomEco station sync'   # to remove
 #
 # The task runs as the current user, so it can read the user environment
 # variables that hold the database and Open Charge Map credentials.
@@ -18,8 +18,8 @@ $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 
-Register-ScheduledTask -TaskName 'JomCharge station sync' -Action $action `
+Register-ScheduledTask -TaskName 'JomEco station sync' -Action $action `
     -Trigger $trigger -Settings $settings `
     -Description 'Refreshes Johor charging stations from Open Charge Map.' -Force |
     Out-Null
-"Scheduled 'JomCharge station sync' daily at $At. Log: $env:LOCALAPPDATA\JomCharge\station-sync.log"
+"Scheduled 'JomEco station sync' daily at $At. Log: $env:LOCALAPPDATA\JomEco\station-sync.log"

@@ -89,12 +89,20 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         if (_error != null) AuthErrorBox(_error!),
         SubmitButton(label: 'Sign in', busy: _busy, onPressed: _submit),
+        const SizedBox(height: AppSpace.s),
+        OutlinedButton.icon(
+          onPressed: _busy
+              ? null
+              : context.read<AuthController>().continueAsGuest,
+          icon: const Icon(Icons.map_outlined),
+          label: const Text('Browse map as guest'),
+        ),
         const SizedBox(height: AppSpace.xl),
         Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text('New to JomCharge?', style: AppText.label),
+            const Text('New to JomEco?', style: AppText.label),
             TextButton(
               onPressed: _busy
                   ? null

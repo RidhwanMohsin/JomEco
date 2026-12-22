@@ -1,4 +1,4 @@
--- JomCharge database schema for a fresh setup (MySQL 8 / MariaDB 10.4+).
+-- JomEco database schema for a fresh setup (MySQL 8 / MariaDB 10.4+).
 --
 -- Run once as an administrative user (for example root in phpMyAdmin), then
 -- run configure_database_users.ps1 and the first station sync. Existing

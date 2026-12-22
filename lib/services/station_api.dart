@@ -62,7 +62,7 @@ Uri resolveApiEndpoint({
   return uri;
 }
 
-/// Loads stations from the JomCharge PHP backend.
+/// Loads stations from the JomEco PHP backend.
 class StationApi {
   StationApi({http.Client? client, this.endpoint})
     : _client = client ?? http.Client();

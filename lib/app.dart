@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 
 import 'screens/auth/sign_in_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/map_screen.dart';
 import 'services/account_api.dart';
 import 'services/app_services.dart';
+import 'services/favourites_service.dart';
 import 'state/auth_controller.dart';
 import 'state/favourites_controller.dart';
 import 'state/location_controller.dart';
@@ -13,8 +15,8 @@ import 'state/wallet_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_mark.dart';
 
-class JomChargeApp extends StatelessWidget {
-  const JomChargeApp({super.key, required this.services, required this.auth});
+class JomEcoApp extends StatelessWidget {
+  const JomEcoApp({super.key, required this.services, required this.auth});
 
   final AppServices services;
   final AuthController auth;
@@ -35,7 +37,7 @@ class JomChargeApp extends StatelessWidget {
           systemNavigationBarColor: AppColors.ink,
         ),
         child: MaterialApp(
-          title: 'JomCharge',
+          title: 'JomEco',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.dark(),
           darkTheme: AppTheme.dark(),
@@ -61,10 +63,38 @@ class AuthGate extends StatelessWidget {
       AuthStatus.checking => const _LaunchView(),
       AuthStatus.unreachable => const _UnreachableView(),
       AuthStatus.signedOut => const SignInScreen(),
+      AuthStatus.guest => const _GuestMap(),
       // A new account starts on a fresh Home, with nothing kept from the last.
       AuthStatus.signedIn => HomeShell(key: ValueKey(auth.user!.id)),
     };
   }
+}
+
+class _GuestMap extends StatefulWidget {
+  const _GuestMap();
+
+  @override
+  State<_GuestMap> createState() => _GuestMapState();
+}
+
+class _GuestMapState extends State<_GuestMap> {
+  late final FavouritesController _favourites = FavouritesController(
+    InMemoryFavouritesService(),
+  );
+
+  @override
+  void dispose() {
+    _favourites.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider.value(
+    value: _favourites,
+    child: Scaffold(
+      body: MapScreen(onSignIn: context.read<AuthController>().restore),
+    ),
+  );
 }
 
 /// Gives the signed-in account its own wallet and favourites. Another
@@ -189,6 +219,12 @@ class _UnreachableView extends StatelessWidget {
                   TextButton(
                     onPressed: auth.useAnotherAccount,
                     child: const Text('Sign in with another account'),
+                  ),
+                  const SizedBox(height: AppSpace.s),
+                  OutlinedButton.icon(
+                    onPressed: auth.continueAsGuest,
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('Browse map as guest'),
                   ),
                 ],
               ),

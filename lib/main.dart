@@ -21,5 +21,5 @@ void main() {
     api: services.accountApi,
     tokens: const SecureTokenStore(),
   )..restore();
-  runApp(JomChargeApp(services: services, auth: auth));
+  runApp(JomEcoApp(services: services, auth: auth));
 }

@@ -34,7 +34,7 @@ $grants
 
 $sql | & $mysql --protocol=TCP --host=127.0.0.1 --user=root --batch
 if ($LASTEXITCODE -ne 0) {
-    throw 'Could not create the JomCharge database users. Check that XAMPP MySQL is running and root access works.'
+    throw 'Could not create the JomEco database users. Check that XAMPP MySQL is running and root access works.'
 }
 
 $userVariables = @{

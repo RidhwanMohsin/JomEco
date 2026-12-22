@@ -25,7 +25,7 @@ void main() {
       expect(find.text('EV Chargers'), findsOneWidget);
 
       await openTab(tester, 'Wallet');
-      expect(find.text('JomCharge Wallet'), findsOneWidget);
+      expect(find.text('JomEco Wallet'), findsOneWidget);
       expect(find.text('Live Grid Insights'), findsOneWidget);
       await scrollTo(tester, find.text('Type 2'), WalletScreen);
       expect(find.text('CCS2'), findsOneWidget);
@@ -40,7 +40,7 @@ void main() {
       await pumpApp(tester);
       await tester.tap(find.byKey(_homeBalance));
       await settle(tester);
-      expect(find.text('JomCharge Wallet'), findsOneWidget);
+      expect(find.text('JomEco Wallet'), findsOneWidget);
     });
 
     testWidgets('sample values are labelled as sample data', (tester) async {

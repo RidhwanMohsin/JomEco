@@ -10,6 +10,9 @@ enum AuthStatus {
 
   /// A saved token exists but the server could not be reached to check it.
   unreachable,
+
+  /// Browsing the map without an account session.
+  guest,
   signedOut,
   signedIn,
 }
@@ -112,6 +115,9 @@ class AuthController extends ChangeNotifier {
 
   /// Stops waiting for the server and shows the sign-in screen instead.
   Future<void> useAnotherAccount() => _forget();
+
+  /// Opens the map without clearing a saved account token.
+  void continueAsGuest() => _set(AuthStatus.guest);
 
   Future<void> _start(Future<Session> request) async {
     final session = await request;

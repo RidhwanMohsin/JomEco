@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// JomCharge colour tokens. Dark-mode first.
+/// JomEco colour tokens. Dark-mode first.
 abstract final class AppColors {
   /// App background: a road at night.
   static const ink = Color(0xFF0B1210);

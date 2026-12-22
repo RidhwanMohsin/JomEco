@@ -40,7 +40,9 @@ List<Station> filterStations(List<Station> stations, String query) {
 }
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.onSignIn});
+
+  final VoidCallback? onSignIn;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -372,7 +374,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         iconColor: farAway ? AppColors.amber : AppColors.volt,
         title: farAway ? 'No chargers near you' : nearest.name,
         message: farAway
-            ? 'JomCharge lists stations in Johor. The closest is '
+            ? 'JomEco lists stations in Johor. The closest is '
                   '${nearest.name}, ${formatDistance(distance)} away.'
             : 'Nearest charger${_query.trim().isEmpty && _filters.isEmpty ? '' : ' in results'}, '
                   '${formatDistance(distance)} away in a straight line.',
@@ -500,6 +502,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       icon: Icons.refresh_rounded,
                       onPressed: _fetchStations,
                     ),
+                    if (widget.onSignIn != null) ...[
+                      const SizedBox(width: AppSpace.s),
+                      _SquareButton(
+                        tooltip: 'Sign in',
+                        busy: false,
+                        icon: Icons.login_rounded,
+                        onPressed: widget.onSignIn!,
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: AppSpace.s),

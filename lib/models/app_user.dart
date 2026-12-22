@@ -1,4 +1,4 @@
-/// A signed-in JomCharge account.
+/// A signed-in JomEco account.
 class AppUser {
   const AppUser({
     required this.id,

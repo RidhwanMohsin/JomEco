@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jomcharge/screens/auth/auth_layout.dart';
+import 'package:jomcharge/screens/map_screen.dart';
 import 'package:jomcharge/screens/wallet_screen.dart';
 import 'package:jomcharge/services/account_api.dart';
 import 'package:jomcharge/state/auth_controller.dart';
@@ -86,6 +87,18 @@ void main() {
     accounts.offline = true;
     await _signIn(tester, testEmail, testPassword);
     expect(find.text(networkErrorMessage), findsOneWidget);
+  });
+
+  testWidgets('signed out users can open map browsing as a guest', (
+    tester,
+  ) async {
+    await pumpAppWithToken(tester, token: null);
+    await tester.tap(find.text('Browse map as guest'));
+    await settle(tester);
+
+    expect(find.byType(MapScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byTooltip('Sign in'), findsOneWidget);
   });
 
   testWidgets('creating an account signs in with an empty wallet', (
@@ -174,6 +187,33 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
+  testWidgets(
+    'offline users can browse as guest without losing saved session',
+    (tester) async {
+      final accounts = FakeAccountServer()..offline = true;
+      final stations = FakeBackend([okStations()])..offline = true;
+      final auth = await pumpAppWithToken(
+        tester,
+        token: testToken,
+        accounts: accounts,
+        backend: stations,
+      );
+      await tester.tap(find.text('Browse map as guest'));
+      await settle(tester);
+
+      expect(auth.status, AuthStatus.guest);
+      expect(find.byType(MapScreen), findsOneWidget);
+      expect(find.text(loadErrorMessage), findsOneWidget);
+
+      accounts.offline = false;
+      await auth.restore();
+      await settle(tester);
+
+      expect(auth.status, AuthStatus.signedIn);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    },
+  );
+
   testWidgets('signing out ends the server session and shows sign-in', (
     tester,
   ) async {
@@ -185,7 +225,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Sign out'));
     await settle(tester);
-    expect(find.text('Sign out of JomCharge?'), findsOneWidget);
+    expect(find.text('Sign out of JomEco?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     await settle(tester);
 

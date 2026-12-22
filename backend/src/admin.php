@@ -23,7 +23,7 @@ function jomcharge_require_admin(mysqli $db, ?string $authorizationHeader): arra
 {
     $user = jomcharge_require_user($db, $authorizationHeader);
     if (!$user['is_admin']) {
-        throw new ApiError(403, 'Only JomCharge admins can do this.');
+        throw new ApiError(403, 'Only JomEco admins can do this.');
     }
     return $user;
 }

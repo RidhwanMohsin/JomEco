@@ -1,17 +1,21 @@
-# JomCharge
+# JomEco
 
-A new Flutter project.
+EV charging station map, wallet and driver reports for Johor. Flutter app
+with a PHP + MySQL backend in `backend/`.
 
-## Getting Started
+## Running it locally
 
-This project is a starting point for a Flutter application.
+Start these in two PowerShell windows, in this order:
 
-A few resources to get you started if this is your first Flutter project:
+1. **API** (always port 8080): `.\backend\run_api_server.ps1`
+2. **App**:
+   - Android emulator: `flutter run` (the emulator reaches the API at `10.0.2.2:8080`)
+   - Chrome: `.\run_web.ps1` (serves the web app on port 8686)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Port 8080 belongs to the API. Never start the Flutter web app with
+`--web-port 8080`: the app would get a web page back instead of data and
+show "no connection" on sign-in and the station list. `run_api_server.ps1`
+now refuses to start and names the program holding 8080 if that happens.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+XAMPP MySQL must be running. Backend setup, endpoints and deployment are in
+`backend/README.md`, `backend/API.md` and `backend/DEPLOY.md`.
