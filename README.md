@@ -5,7 +5,9 @@ with a PHP + MySQL backend in `backend/`.
 
 ## Demo
 
-**Video:** _coming soon_ (a walkthrough of the app running)
+**Video:** [Watch the walkthrough on YouTube](https://youtu.be/N_R7ndI7kfk)
+
+[![JomEco demo video](https://img.youtube.com/vi/N_R7ndI7kfk/hqdefault.jpg)](https://youtu.be/N_R7ndI7kfk)
 
 What the video shows:
 
