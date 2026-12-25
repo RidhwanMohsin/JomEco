@@ -1,3 +1,7 @@
+# Starts the JomEco API on port 8080.
+#   .\backend\run_api_server.ps1          this PC and the Android emulator only
+#   .\backend\run_api_server.ps1 -Phone   also phones on the same Wi-Fi
+param([switch] $Phone)
 $ErrorActionPreference = 'Stop'
 
 foreach ($name in @(
@@ -34,6 +38,10 @@ if ($busy) {
     $owner = Get-Process -Id $busy.OwningProcess -ErrorAction SilentlyContinue
     $ownerName = if ($owner) { $owner.ProcessName } else { 'unknown' }
     if ($ownerName -eq 'php') {
+        if ($Phone -and $busy.LocalAddress -eq '127.0.0.1') {
+            throw ("The API is already running (process $($busy.OwningProcess)) but only for this PC. " +
+                'Stop it with Ctrl+C in its window, then run .\backend\run_api_server.ps1 -Phone')
+        }
         Write-Host "The API is already running on port 8080 (process $($busy.OwningProcess))."
         return
     }
@@ -43,6 +51,18 @@ if ($busy) {
 }
 
 $address = '127.0.0.1:8080'
+if ($Phone) {
+    . (Join-Path $PSScriptRoot 'lan_address.ps1')
+    $lan = Get-JomEcoLanAddress
+    $address = '0.0.0.0:8080'
+    # Let the phone's browser call the API as well as Chrome on this PC.
+    $origins = @(
+        ([Environment]::GetEnvironmentVariable('JOMCHARGE_ALLOWED_ORIGIN', 'Process') -split ',') +
+        "http://${lan}:8686" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique
+    )
+    [Environment]::SetEnvironmentVariable('JOMCHARGE_ALLOWED_ORIGIN', ($origins -join ','), 'Process')
+    Write-Host "Phone mode: the API is also reachable at http://${lan}:8080 on this Wi-Fi."
+}
 $publicDirectory = Join-Path $PSScriptRoot 'public'
 Write-Host "Serving the project API at http://localhost:8080/get_stations.php"
 Write-Host 'Press Ctrl+C to stop the server.'

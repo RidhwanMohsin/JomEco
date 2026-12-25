@@ -19,7 +19,7 @@ void main() {
   final services = AppServices.withSampleData();
   final auth = AuthController(
     api: services.accountApi,
-    tokens: const SecureTokenStore(),
+    tokens: SecureTokenStore(),
   )..restore();
   runApp(JomEcoApp(services: services, auth: auth));
 }

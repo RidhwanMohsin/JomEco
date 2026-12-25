@@ -43,6 +43,8 @@ class _SignInScreenState extends State<SignInScreen> {
       // AuthGate shows the app once signed in.
     } on AccountApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't sign in. Try again.");
     } finally {
       if (mounted) setState(() => _busy = false);
     }

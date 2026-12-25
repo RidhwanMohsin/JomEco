@@ -209,6 +209,16 @@ check('basic auth ignored', jomcharge_bearer_token('Basic dXNlcjpwYXNz'), null);
 check('short token ignored', jomcharge_bearer_token('Bearer abc'), null);
 check('token with bad characters ignored', jomcharge_bearer_token('Bearer ' . str_repeat('a', 30) . "'--"), null);
 
+// --- http: CORS origin --------------------------------------------------
+$origins = 'http://localhost:8686, http://192.168.0.20:8686/';
+check('cors off when unset', jomcharge_cors_origin(null, 'http://localhost:8686'), null);
+check('single origin always sent', jomcharge_cors_origin('http://localhost:8686', null), 'http://localhost:8686');
+check('listed origin echoed', jomcharge_cors_origin($origins, 'http://192.168.0.20:8686'), 'http://192.168.0.20:8686');
+check('first listed origin echoed', jomcharge_cors_origin($origins, 'http://localhost:8686'), 'http://localhost:8686');
+check('unlisted origin refused', jomcharge_cors_origin($origins, 'http://evil.example'), null);
+check('list without request origin sends none', jomcharge_cors_origin($origins, null), null);
+check('blank setting sends none', jomcharge_cors_origin(' , ', 'http://localhost:8686'), null);
+
 check('JSON body parsed', jomcharge_json_body('{"email":"a@b.co"}'), ['email' => 'a@b.co']);
 check('empty body is empty', jomcharge_json_body(''), []);
 check('bad JSON refused', api_error(fn () => jomcharge_json_body('{nope')), '400: Request body must be JSON.');

@@ -23,9 +23,12 @@ final class ApiError extends RuntimeException
  */
 function jomcharge_start_request(array $allowed): string
 {
-    $allowedOrigin = jomcharge_env('JOMCHARGE_ALLOWED_ORIGIN');
+    $allowedOrigin = jomcharge_cors_origin(
+        jomcharge_env('JOMCHARGE_ALLOWED_ORIGIN'),
+        $_SERVER['HTTP_ORIGIN'] ?? null,
+    );
     if ($allowedOrigin !== null) {
-        header('Access-Control-Allow-Origin: ' . trim($allowedOrigin));
+        header('Access-Control-Allow-Origin: ' . $allowedOrigin);
         header('Access-Control-Allow-Methods: ' . implode(', ', [...$allowed, 'OPTIONS']));
         header('Access-Control-Allow-Headers: Authorization, Content-Type');
         header('Vary: Origin');
@@ -43,6 +46,32 @@ function jomcharge_start_request(array $allowed): string
         jomcharge_send(405, ['error' => 'Method not allowed.']);
     }
     return $method;
+}
+
+/**
+ * The origin to send in Access-Control-Allow-Origin, or null for none.
+ *
+ * [$configured] is one origin or a comma-separated list, such as
+ * "http://localhost:8686,http://192.168.0.20:8686". With a list, only the
+ * listed origin that made the request is echoed back, because browsers accept
+ * a single origin in the header.
+ */
+function jomcharge_cors_origin(?string $configured, ?string $requestOrigin): ?string
+{
+    if ($configured === null) {
+        return null;
+    }
+    $origins = array_values(array_filter(
+        array_map(static fn (string $origin): string => rtrim(trim($origin), '/'), explode(',', $configured)),
+        static fn (string $origin): bool => $origin !== '',
+    ));
+    if ($origins === []) {
+        return null;
+    }
+    if ($requestOrigin !== null && in_array(rtrim(trim($requestOrigin), '/'), $origins, true)) {
+        return rtrim(trim($requestOrigin), '/');
+    }
+    return count($origins) === 1 ? $origins[0] : null;
 }
 
 /** Writes a JSON response and stops. */

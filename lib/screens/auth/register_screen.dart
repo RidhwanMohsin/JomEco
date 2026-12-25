@@ -48,6 +48,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       navigator.popUntil((route) => route.isFirst);
     } on AccountApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = "Couldn't create the account. Try again.");
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

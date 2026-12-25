@@ -3,12 +3,16 @@ declare(strict_types=1);
 
 require __DIR__ . '/../src/database.php';
 require __DIR__ . '/../src/stations.php';
+require_once __DIR__ . '/../src/http.php';
 
 // Native mobile apps do not need CORS. Only browser clients (for example a
 // Flutter web build) do, so send the header only for an explicit origin.
-$allowedOrigin = jomcharge_env('JOMCHARGE_ALLOWED_ORIGIN');
+$allowedOrigin = jomcharge_cors_origin(
+    jomcharge_env('JOMCHARGE_ALLOWED_ORIGIN'),
+    $_SERVER['HTTP_ORIGIN'] ?? null,
+);
 if ($allowedOrigin !== null) {
-    header('Access-Control-Allow-Origin: ' . trim($allowedOrigin));
+    header('Access-Control-Allow-Origin: ' . $allowedOrigin);
     header('Access-Control-Allow-Methods: GET, HEAD, OPTIONS');
     header('Vary: Origin');
 }
