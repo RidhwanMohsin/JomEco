@@ -3,6 +3,22 @@
 EV charging station map, wallet and driver reports for Johor. Flutter app
 with a PHP + MySQL backend in `backend/`.
 
+## Demo
+
+**Video:** _coming soon_ (a walkthrough of the app running)
+
+What the video shows:
+
+1. **Sign up and sign in**: create an account, sign in, change the password or delete the account.
+2. **Map**: EV charging stations in Johor, with filters to narrow the list.
+3. **Station details**: connectors, status and directions to the station.
+4. **Saved stations**: keep the stations you use most.
+5. **Driver reports**: mark a station "Charged fine" or "Not working".
+6. **Wallet**: top up, balance and transaction history, using sample money only.
+7. **Admin tools**: change a station's status when it is reported broken.
+
+To try the app yourself, run it locally (below). It needs Flutter and XAMPP (PHP + MySQL).
+
 ## Running it locally
 
 Start these in two PowerShell windows, in this order:
