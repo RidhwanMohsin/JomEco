@@ -19,7 +19,71 @@ What the video shows:
 6. **Wallet**: top up, balance and transaction history, using sample money only.
 7. **Admin tools**: change a station's status when it is reported broken.
 
-To try the app yourself, run it locally (below). It needs Flutter and XAMPP (PHP + MySQL).
+## Try it yourself
+
+Setup takes about 15 to 30 minutes if Flutter is already installed. These steps
+are for Windows. No Open Charge Map API key is needed: the sample data in step 3
+contains the Johor stations.
+
+### 1. Install
+
+- [Flutter](https://docs.flutter.dev/get-started/install/windows) and Google Chrome
+- [XAMPP](https://www.apachefriends.org/) in the default folder `C:\xampp`
+
+Open the XAMPP Control Panel and click **Start** next to **MySQL**.
+
+### 2. Get the code
+
+On this GitHub page click **Code** → **Download ZIP**, extract it, and open
+PowerShell in the extracted folder (the one that contains `pubspec.yaml`).
+Then allow the project's scripts for this window and fetch the Flutter packages:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+flutter pub get
+```
+
+### 3. Create the database
+
+In phpMyAdmin (`http://localhost/phpmyadmin`, needs **Apache** started in XAMPP),
+open the **Import** tab and import these two files, in this order:
+
+1. `backend/schema.sql`: creates the `jomcharge_db` database and its tables
+2. `backend/sample_stations.sql`: adds 76 charging stations in Johor
+
+Then create the database accounts the API uses:
+
+```powershell
+.\backend\configure_database_users.ps1
+```
+
+**Close PowerShell and open a new window** in the same folder afterwards, so it
+picks up the new settings, and run `Set-ExecutionPolicy -Scope Process Bypass` again.
+
+### 4. Run
+
+Use two PowerShell windows in the project folder:
+
+```powershell
+# Window 1: the API (keep it open)
+.\backend\run_api_server.ps1
+
+# Window 2: the app (opens in Chrome; the first build takes a few minutes)
+.\run_web.ps1
+```
+
+Click **Register** in the app to create an account.
+
+### 5. Optional: admin tools
+
+To see Admin tools, make your account an admin in phpMyAdmin (**SQL** tab),
+using the email you registered with, then sign out and in again:
+
+```sql
+UPDATE jomcharge_db.users SET is_admin = 1 WHERE email = 'you@example.com';
+```
+
+Station data © [Open Charge Map](https://openchargemap.org) contributors, CC BY 4.0.
 
 ## Running it locally
 

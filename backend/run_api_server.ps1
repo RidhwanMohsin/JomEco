@@ -19,6 +19,12 @@ foreach ($name in @(
     }
 }
 
+# Let the web app from .\run_web.ps1 (port 8686) call the API when nothing
+# else is configured, so a fresh setup works in Chrome without extra steps.
+if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('JOMCHARGE_ALLOWED_ORIGIN', 'Process'))) {
+    [Environment]::SetEnvironmentVariable('JOMCHARGE_ALLOWED_ORIGIN', 'http://localhost:8686', 'Process')
+}
+
 $required = @('JOMCHARGE_DB_USER', 'JOMCHARGE_DB_PASSWORD')
 $missing = @($required | Where-Object {
     [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_, 'Process'))
